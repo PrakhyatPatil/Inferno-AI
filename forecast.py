@@ -1,0 +1,185 @@
+"""Local demand regression and chronological backtesting; standard library only."""
+from collections import defaultdict
+from datetime import timedelta
+from decimal import Decimal, ROUND_CEILING
+from math import fsum
+from statistics import mean
+
+from sheets import InputError
+
+
+METHODS = ('historical-average', 'seasonal-naive', 'ridge-regression')
+FEATURES = ('intercept', 'weekday_mean_minus_mean', 'last_same_weekday_minus_weekday_mean',
+            'recent_7_mean_minus_mean', 'last_observation_minus_mean')
+HORIZON = 7
+FOLDS = 3
+MIN_HISTORY = 28
+RIDGE_PENALTY = 32.0  # fixed before holdout evaluation; no test-set tuning
+
+
+def historical_series(records, cutoff, keys):
+    """Return chronological observations strictly before the scenario start."""
+    grouped = defaultdict(dict)
+    for record in records:
+        if record.date < cutoff:
+            key = record.warehouse, record.product
+            if record.date in grouped[key]:
+                raise InputError(f'Duplicate historical observation for {key} on {record.date}')
+            grouped[key][record.date] = record.units
+    if set(grouped) != set(keys):
+        raise InputError('Historical demand is missing a warehouse-product series')
+    dates = sorted({when for entries in grouped.values() for when in entries})
+    if len(dates) < MIN_HISTORY + HORIZON * (FOLDS + 1):
+        raise InputError('Insufficient history for the required chronological evaluation')
+    if any(b - a != timedelta(days=1) for a, b in zip(dates, dates[1:])):
+        raise InputError('Historical demand has missing dates; do not silently zero-fill')
+    if any(set(entries) != set(dates) for entries in grouped.values()):
+        raise InputError('Historical warehouse-product series must share complete dates')
+    return dates, {key: [grouped[key][d] for d in dates] for key in sorted(keys)}
+
+
+def feature_row(dates, units, target):
+    """Historical prefix only; target contributes its calendar weekday, never its units."""
+    if not dates or len(dates) != len(units) or dates[-1] >= target:
+        raise ValueError('Features must use only observations before the target date')
+    average = mean(units)
+    weekday_values = [value for when, value in zip(dates, units) if when.weekday() == target.weekday()]
+    weekday = mean(weekday_values) if weekday_values else average
+    seasonal = weekday_values[-1] if weekday_values else average
+    return average, seasonal, (1.0, weekday - average, seasonal - weekday,
+                               mean(units[-7:]) - average, units[-1] - average)
+
+
+def solve_linear(matrix, rhs):
+    """Small pivoted Gaussian elimination for the ridge normal equations."""
+    rows = [list(row) + [value] for row, value in zip(matrix, rhs)]
+    n = len(rows)
+    for i in range(n):
+        pivot = max(range(i, n), key=lambda r: abs(rows[r][i]))
+        rows[i], rows[pivot] = rows[pivot], rows[i]
+        scale = rows[i][i]
+        if abs(scale) < 1e-12:
+            raise ValueError('Singular regression system')
+        rows[i] = [value / scale for value in rows[i]]
+        for r in range(n):
+            if r == i:
+                continue
+            factor = rows[r][i]
+            rows[r] = [a - factor * b for a, b in zip(rows[r], rows[i])]
+    return [row[-1] for row in rows]
+
+
+def fit(dates, series):
+    """Learn a pooled residual regression using strictly historical forecast origins.
+
+    Target is demand minus its series-specific historical mean. Train on direct
+    1–7 day examples; all seven targets share the same observed prefix. Pooling
+    permits learning seasonal signal while regularizing noise in short series.
+    """
+    if len(dates) < MIN_HISTORY + HORIZON:
+        raise InputError('Not enough training history')
+    n = len(FEATURES)
+    gram = [[0.0] * n for _ in range(n)]
+    rhs = [0.0] * n
+    examples = 0
+    for units in series.values():
+        for origin in range(MIN_HISTORY, len(dates) - HORIZON + 1):
+            past_dates, past_units = dates[:origin], units[:origin]
+            for index in range(origin, origin + HORIZON):
+                average, _, features = feature_row(past_dates, past_units, dates[index])
+                target = units[index] - average
+                for i, xi in enumerate(features):
+                    rhs[i] += xi * target
+                    for j, xj in enumerate(features):
+                        gram[i][j] += xi * xj
+                examples += 1
+    for i in range(1, n):
+        gram[i][i] += RIDGE_PENALTY  # intercept not penalized
+    return {'coefficients': solve_linear(gram, rhs), 'training_examples': examples,
+            'train_start': dates[0].isoformat(), 'train_end': dates[-1].isoformat(),
+            'training_records': len(dates) * len(series)}
+
+
+def predict(method, model, dates, units, target):
+    average, seasonal, features = feature_row(dates, units, target)
+    if method == 'historical-average':
+        return float(average)
+    if method == 'seasonal-naive':
+        return float(seasonal)
+    if method != 'ridge-regression':
+        raise ValueError(f'Unknown forecast method {method}')
+    return max(0.0, average + fsum(a * b for a, b in zip(model['coefficients'], features)))
+
+
+def metrics(pairs):
+    """Unrounded forecasts for fair MAE/WAPE comparison; no zero-denominator WAPE."""
+    pairs = list(pairs)
+    error = fsum(abs(actual - predicted) for actual, predicted in pairs)
+    denominator = fsum(abs(actual) for actual, _ in pairs)
+    return {'samples': len(pairs), 'mae': error / len(pairs) if pairs else None,
+            'wape': 100 * error / denominator if denominator else None}
+
+
+def evaluate(dates, series):
+    folds, all_pairs = [], {method: [] for method in METHODS}
+    per_series = {key: {method: [] for method in METHODS} for key in series}
+    for origin in range(len(dates) - FOLDS * HORIZON, len(dates), HORIZON):
+        train_dates = dates[:origin]
+        train_series = {key: units[:origin] for key, units in series.items()}
+        model = fit(train_dates, train_series)
+        pairs = {method: [] for method in METHODS}
+        for key, units in series.items():
+            for index in range(origin, origin + HORIZON):
+                for method in METHODS:
+                    prediction = predict(method, model, train_dates, train_series[key], dates[index])
+                    pair = units[index], prediction
+                    pairs[method].append(pair)
+                    per_series[key][method].append(pair)
+        for method in METHODS:
+            all_pairs[method].extend(pairs[method])
+        folds.append({'training': model, 'evaluation_start': dates[origin].isoformat(),
+                      'evaluation_end': dates[origin + HORIZON - 1].isoformat(),
+                      'metrics': {method: metrics(pairs[method]) for method in METHODS}})
+    aggregate = {method: metrics(all_pairs[method]) for method in METHODS}
+    selected = min(METHODS, key=lambda method: (aggregate[method]['mae'], METHODS.index(method)))
+    return {'protocol': 'Three expanding-origin seven-day holdouts; no observed demand from each held-out week used in its forecast.',
+            'folds': folds, 'aggregate': aggregate, 'selected': selected,
+            'per_series': {f'{key[0]}/{key[1]}': {method: metrics(values[method]) for method in METHODS}
+                           for key, values in per_series.items()}}
+
+
+class ForecastDemand:
+    """Adapter for the inherited projection; prediction is never a confirmed sale."""
+    def __init__(self, dates, series, model, method, scenario):
+        self.dates = dates
+        self.method = method
+        self.predictions = {key: {scenario.start + timedelta(days=i): predict(method, model, dates, units, scenario.start + timedelta(days=i))
+                                  for i in range(scenario.horizon)} for key, units in series.items()}
+
+    def baseline(self, key):
+        return Decimal(str(mean(self.predictions[key].values())))
+
+    def estimate(self, key, when, percent):
+        # The simulation needs whole grocery units; ceil after scenario adjustment.
+        value = Decimal(str(self.predictions[key][when])) * (1 + percent / Decimal(100))
+        # Avoid an extra unit caused solely by floating-point error near integers.
+        value = value.quantize(Decimal('0.000000001'))
+        return int(value.to_integral_value(rounding=ROUND_CEILING))
+
+
+def train_workflow(network, scenario):
+    keys = [(warehouse, product) for warehouse in network.warehouses for product in network.products]
+    dates, series = historical_series(network.history, scenario.start, keys)
+    evidence = evaluate(dates, series)
+    final_model = fit(dates, series)
+    evidence.update({'features': list(FEATURES), 'ridge_penalty': RIDGE_PENALTY,
+                     'historical_records': len(dates) * len(series), 'history_days': len(dates),
+                     'series_count': len(series), 'final_model': final_model,
+                     'forecast_start': scenario.start.isoformat(),
+                     'forecast_end': (scenario.start + timedelta(days=scenario.horizon - 1)).isoformat(),
+                     'validated_horizon_days': HORIZON})
+    demand = ForecastDemand(dates, series, final_model, evidence['selected'], scenario)
+    evidence['predictions'] = {f'{key[0]}/{key[1]}': [{'date': when.isoformat(), 'predicted_units': value}
+                                                    for when, value in values.items()]
+                               for key, values in demand.predictions.items()}
+    return demand, evidence

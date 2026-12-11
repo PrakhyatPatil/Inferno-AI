@@ -10,12 +10,12 @@ def cover_text(balance):
 
 def print_summary(network, scenario, projection):
     supplier = network.suppliers[scenario.supplier]
-    print(f"{scenario.name} | {scenario.start} | {scenario.horizon} days")
+    print(f"SIMULATED grocery scenario: {scenario.name} | {scenario.start} | {scenario.horizon} days")
     print(
         f"{supplier.code} offline D{scenario.offline_day} for {scenario.offline_days} days"
         f" | Lead time {supplier.lead_days} days"
     )
-    print(f"{'Warehouse':<14} {'SKU':<6} {'Cover':>10} {'Received':>9} {'Missed':>8}  First short")
+    print(f"{'Warehouse':<14} {'SKU':<6} {'Cover':>10} {'Est. in':>9} {'Unfilled':>8}  First short")
     for balance in projection.balances:
         warehouse = network.warehouses[balance.warehouse].name
         first = f"D{balance.first_short}" if balance.first_short else "-"
@@ -50,7 +50,7 @@ def balance_table(network, projection):
         first = f"Day {balance.first_short}" if balance.first_short else "—"
         rows.append((balance_name(network, balance), cover_text(balance), balance.arriving,
                      balance.served, balance.missed, first))
-    return table(("Stock line", "Opening cover", "Received", "Served", "Missed", "First short"), rows)
+    return table(("Stock line", "Opening cover", "Estimated receipts", "Simulated served", "Predicted unfilled", "First projected short"), rows)
 
 
 def order_table(network, projection):
@@ -60,8 +60,8 @@ def order_table(network, projection):
         site = network.warehouses[order.warehouse].name
         arrival = f"D{delivery.day}" if delivery.day else "—"
         rows.append((order.code, site, order.product, order.supplier, order.units,
-                     order.status, arrival, delivery.note))
-    return table(("Order", "Warehouse", "SKU", "Supplier", "Units", "Status", "Arrival", "Note"), rows)
+                     order.status, arrival, delivery.arrival_basis, delivery.note))
+    return table(("Order", "Warehouse", "SKU", "Supplier", "Units", "Fixture status", "Estimated arrival", "Arrival basis", "Simulation note"), rows)
 
 
 def daily_tables(network, projection):
@@ -77,7 +77,7 @@ def daily_tables(network, projection):
         summary = f"{name} · {balance.missed} missed"
         if balance.first_short is not None:
             summary += f" · first short D{balance.first_short}"
-        ledger = table(("Day", "Date", "Open", "In", "Demand", "Served", "Missed", "Close"), rows)
+        ledger = table(("Day", "Date", "Projected open", "Estimated in", "Predicted demand", "Simulated served", "Predicted unfilled", "Projected close"), rows)
         sections.append(f"<details><summary>{summary}</summary>{ledger}</details>")
     return "\n".join(sections) or "<p>No stock lines.</p>"
 
@@ -103,7 +103,38 @@ summary { cursor: pointer; }
 """
 
 
-def write_report(path, network, scenario, projection):
+def forecast_section(evidence, network):
+    if evidence is None:
+        return '<p>Historical-average projection; no trained forecast evidence provided.</p>'
+    def format_metrics(scores):
+        return (f"{scores['mae']:.3f}" if scores['mae'] is not None else 'Undefined',
+                f"{scores['wape']:.3f}%" if scores['wape'] is not None else 'Undefined', scores['samples'])
+    metrics = table(('Method', 'MAE (units)', 'WAPE', 'Held-out observations'),
+                    [(method, *format_metrics(scores)) for method, scores in evidence['aggregate'].items()])
+    folds = table(('Training start', 'Training end', 'Evaluation start', 'Evaluation end', 'Training records', 'Training examples', 'Held-out observations'),
+                  [(f['training']['train_start'], f['training']['train_end'], f['evaluation_start'], f['evaluation_end'],
+                    f['training']['training_records'], f['training']['training_examples'], f['metrics'][evidence['selected']]['samples']) for f in evidence['folds']])
+    series = table(('Warehouse/product', 'Method', 'MAE (units)', 'WAPE', 'Held-out observations'),
+                   [(key, method, *format_metrics(scores)) for key, methods in evidence['per_series'].items() for method, scores in methods.items()])
+    comp = evidence['stockout_comparison']
+    summary = table(('Demand method (same corrected receipts)', 'Stock lines at risk', 'Predicted unfilled units', 'Estimated receipts'),
+                    [(name, scores['flagged_stock_lines'], scores['missed_units'], scores['arriving_units']) for name, scores in
+                     [('Historical average', comp['historical_average']), (evidence['selected'], comp['selected_forecast'])]])
+    lines = table(('Warehouse / SKU', 'Historical-average unfilled', 'Forecast unfilled', 'Average first short day', 'Forecast first short day'),
+                  [(f"{network.warehouses[line['warehouse']].name} / {line['product']}", line['baseline_missed'], line['forecast_missed'],
+                    line['baseline_first_short'] or '-', line['forecast_first_short'] or '-') for line in comp['stock_lines']])
+    model = evidence['final_model']
+    caution = '<p>Horizon exceeds the validated seven days; later predictions are unvalidated extrapolations.</p>' if evidence['scenario']['horizon'] > evidence['validated_horizon_days'] else ''
+    return f"""<p><strong>Selected local method: {escape(evidence['selected'])}</strong> · {evidence['historical_records']} historical observations · {evidence['history_days']} days · {evidence['series_count']} warehouse-product series.</p>
+<p>Trained final regression locally on {model['train_start']} to {model['train_end']} ({model['training_examples']} direct forecast training examples). Predicted dates: {evidence['forecast_start']} to {evidence['forecast_end']}. No external AI/ML APIs.</p>
+<p>{escape(evidence['protocol'])} Scores use unrounded predictions. The warehouse simulation rounds adjusted demand up to whole units; even a small positive fractional prediction can increase the planned quantity by one. WAPE is undefined for a zero actual denominator.</p>{caution}
+<h3>Held-out model comparison</h3>{metrics}<h3>Chronological evaluation windows</h3>{folds}
+<details><summary>Per-series held-out results</summary>{series}</details>
+<h3>Effect on simulated stockouts</h3><p>Both forecasts use the corrected receipt schedule. These are simulated shortages, not observed future stockouts.</p>{summary}
+<details><summary>Compare all {len(comp['stock_lines'])} stock lines</summary>{lines}</details>"""
+
+
+def write_report(path, network, scenario, projection, evidence=None):
     title = escape(scenario.name)
     supplier = network.suppliers[scenario.supplier]
     supplier_name = escape(f"{supplier.code} {supplier.name}")
@@ -119,15 +150,17 @@ def write_report(path, network, scenario, projection):
 <style>{STYLE}</style>
 <main>
 <header>
+<p><strong>SIMULATED GROCERY WAREHOUSE SCENARIO</strong> · Separate from the USB-C pickup desk. No actual staff actions, purchasing or deliveries.</p>
 <h1>{title}</h1>
 <p>{dates} · {projection.history_days} days of sales history</p>
 <p>{supplier_name} offline from day {scenario.offline_day} for {scenario.offline_days} days.
 Regular lead time {supplier.lead_days} days. Demand adjustments: {escape(adjustments or 'none')}.</p>
-<p><strong>{flagged} stock lines flagged · {missed} units missed</strong></p>
+<p><strong>{flagged} projected stock lines at risk · {missed} predicted unfilled units</strong></p>
 </header>
-<nav aria-label="Report sections"><a href="#stock">Stock</a><a href="#orders">Orders</a><a href="#days">Day by day</a></nav>
+<nav aria-label="Report sections"><a href="#forecast">Local model evidence</a><a href="#stock">Stock</a><a href="#orders">Orders</a><a href="#days">Day by day</a><a href="../index.html">Separate USB-C pickup desk</a></nav>
+<section id="forecast"><h2>Local demand forecast and validation</h2>{forecast_section(evidence, network)}</section>
 <section id="stock"><h2>Stock by warehouse</h2><h3>Shortages</h3>{shortage_overview(network, projection.balances, table)}<h3>All stock lines</h3><p>{warehouse_index(network, projection.balances)}</p>
-<p>Opening cover uses opening stock and average demand. Daily receipts are available before demand.</p>
+<p>Opening cover uses opening stock and mean projected demand. Estimated daily receipts are available before predicted demand. Arrival dates are planning estimates, not confirmations.</p>
 {balance_table(network, projection)}</section>
 <section><h2>Product and supplier list</h2>{catalogue(network, table)}</section>
 <section id="orders"><h2>Purchase orders</h2>{order_table(network, projection)}</section>

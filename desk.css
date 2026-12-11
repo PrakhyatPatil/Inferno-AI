@@ -84,6 +84,8 @@ footer { padding-block: 12px 18px; border-top: 1px solid var(--line); color: var
 .page-context p:last-child { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 #scenario { color: var(--ink); font-weight: 700; }
 #date-range { color: var(--muted); }
+.simulation-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 9px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.simulation-note a { color: var(--accent); font-weight: 650; }
 #workspace { display: grid; gap: 14px; padding-block: 17px 18px; }
 #workspace:focus { outline-offset: 0; }
 

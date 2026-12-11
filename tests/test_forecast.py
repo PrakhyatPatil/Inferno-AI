@@ -1,0 +1,88 @@
+from dataclasses import replace
+from datetime import date
+from hashlib import sha256
+from pathlib import Path
+from unittest import TestCase
+
+from forecast import evaluate, feature_row, historical_series, metrics, train_workflow
+from projection import compare_projections, project
+from sheets import InputError, Sale, read_network, read_scenario
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ForecastTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.network = read_network(ROOT / 'data')
+        cls.scenario = read_scenario(ROOT / 'data/scenario.json', cls.network)
+        cls.demand, cls.evidence = train_workflow(cls.network, cls.scenario)
+        cls.keys = [(w,p) for w in cls.network.warehouses for p in cls.network.products]
+
+    def test_official_data_integrity_and_chronological_holdouts(self):
+        e = self.evidence
+        self.assertEqual(sha256((ROOT/'data/demand.csv').read_bytes()).hexdigest(), 'cd2a9f0961b2d54a6eaa4a9adf1d7dbe003d884274a47e37279ab4a2bd1ef8c7')
+        self.assertEqual((e['historical_records'],e['history_days'],e['series_count']), (3240,90,36))
+        expected = [('2027-03-01','2027-03-02','2027-03-08',2484),
+                    ('2027-03-08','2027-03-09','2027-03-15',2736),
+                    ('2027-03-15','2027-03-16','2027-03-22',2988)]
+        for fold, values in zip(e['folds'], expected):
+            model = fold['training']
+            self.assertEqual(model['train_start'],'2026-12-23')
+            self.assertEqual((model['train_end'],fold['evaluation_start'],fold['evaluation_end'],model['training_records']),values)
+            self.assertTrue(all(scores['samples']==252 for scores in fold['metrics'].values()))
+        self.assertEqual(e['final_model']['train_end'],'2027-03-22')
+        self.assertEqual(e['final_model']['training_examples'],14112)
+        self.assertEqual(e['forecast_start'],'2027-03-23')
+        self.assertEqual(e['forecast_end'],'2027-03-29')
+
+    def test_genuine_scores_and_wape_zero_denominator(self):
+        e = self.evidence
+        self.assertEqual(e['selected'],'ridge-regression')
+        for method, mae, wape in [('historical-average',1.13498419355,11.78151929596),
+                                  ('seasonal-naive',1.27645502646,13.25003432651),
+                                  ('ridge-regression',0.94741928000,9.83453213897)]:
+            self.assertEqual(e['aggregate'][method]['samples'],756)
+            self.assertAlmostEqual(e['aggregate'][method]['mae'],mae,places=8)
+            self.assertAlmostEqual(e['aggregate'][method]['wape'],wape,places=8)
+        self.assertEqual(len(e['per_series']),36)
+        self.assertTrue(all(m['samples']==21 for series in e['per_series'].values() for m in series.values()))
+        self.assertEqual(metrics([(0,2),(0,0)]),{'samples':2,'mae':1,'wape':None})
+
+    def test_future_observations_do_not_change_training_or_predictions(self):
+        # Deliberately inject a huge observation on the forecast start (not history).
+        extra = Sale(self.scenario.start,'W1','P01',999999)
+        _, evidence = train_workflow(replace(self.network,history=[*self.network.history,extra]),self.scenario)
+        self.assertEqual(evidence,self.evidence)
+        dates, series = historical_series(self.network.history,self.scenario.start,self.keys)
+        changed = {key: list(units) for key,units in series.items()}
+        changed[('W1','P01')][69] += 10000
+        mutated = evaluate(dates,changed)
+        self.assertEqual(mutated['folds'][0]['training'],self.evidence['folds'][0]['training'])
+        self.assertNotEqual(mutated['folds'][0]['metrics'],self.evidence['folds'][0]['metrics'])
+        with self.assertRaises(ValueError):
+            feature_row(dates,series[('W1','P01')],dates[-1])
+
+    def test_missing_observation_is_not_treated_as_zero(self):
+        with self.assertRaisesRegex(InputError,'complete dates'):
+            historical_series(self.network.history[1:],self.scenario.start,self.keys)
+
+    def test_selected_forecast_changes_stockout_projection_and_preserves_receipts(self):
+        historical = project(self.network,self.scenario)
+        predicted = project(self.network,self.scenario,self.demand)
+        comparison = compare_projections(historical,predicted)
+        self.assertEqual(predicted.demand_method,'ridge-regression')
+        self.assertEqual(comparison['historical_average']['missed_units'],46)
+        self.assertEqual(comparison['selected_forecast']['missed_units'],58)
+        self.assertEqual(comparison['historical_average']['flagged_stock_lines'],2)
+        self.assertEqual(comparison['selected_forecast']['flagged_stock_lines'],3)
+        self.assertEqual(comparison['selected_forecast']['arriving_units'],215)
+        p08 = next(r for r in comparison['stock_lines'] if (r['warehouse'],r['product'])==('W1','P08'))
+        self.assertEqual(p08['baseline_demand'],[12]*7)
+        self.assertEqual(p08['forecast_demand'],[6,6,6,6,29,25,6])
+        self.assertTrue(all(len(rows)==7 for rows in self.evidence['predictions'].values()))
+        for balance in predicted.balances:
+            for row in balance.rows:
+                self.assertEqual(row.demand,row.served+row.missed)
+                self.assertEqual(row.opening+row.arriving-row.served,row.closing)

@@ -2,9 +2,12 @@
 
 The pickup desk is for a retailer with orders promised to customers at two shops. **Switch workspace** opens Purchasing, Shop staff, or Warehouse in the same demo session.
 
-Start the desk with Python 3.10 or newer.
+Start the desk with Python 3.10 or newer. For the mandatory ML-category
+release, train locally and generate the grocery report before starting the
+static server:
 
 ```sh
+python plan.py
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
@@ -183,12 +186,107 @@ All changes live in the open page. Switching workspace carries them across views
 
 ## Older warehouse report
 
-The earlier report for likely warehouse shortages is still available.
+The separate grocery warehouse shortage report now trains and uses a genuine
+local demand model. The later ML-category guidelines supersede the optional
+forecast wording in the original challenge; see [RELEASE-PLAN.md](RELEASE-PLAN.md).
 
 ```sh
 python plan.py
+python -m unittest discover -s tests -p 'test_*.py' -v
+node --test
 ```
 
-The terminal has one row per product and warehouse. Open `out/report.html` for purchase orders and daily figures. Day 1 is the scenario's start date. The sample puts S3 offline for a week. Pass another scenario as the first argument or choose a report path with `--output`.
+The terminal has one row per product and warehouse. Open `out/report.html` for
+the local model evidence, predicted demand, estimated purchase order arrivals
+and simulated daily shortages. The pickup desk links to this separate report.
+Run `python plan.py` before opening the report on a fresh checkout; it trains
+and evaluates the model locally, generates `out/forecast-evidence.json` with the
+learned coefficients, raw forecasts and metrics, and generates the HTML report.
+Day 1 is the scenario's start date. The sample puts S3 offline for a week.
+Pass another scenario as the first argument or choose report and evidence
+paths with `--output` and `--evidence`. No third-party Python packages or
+external AI/ML APIs are needed.
 
 The CSVs in `data/` belong to the older report. The lane quote sheet lists delivery time in days from booking, maximum units, and the rate per unit. Stock is the balance just before day 1. The field notes are in [DEVLOG.md](DEVLOG.md).
+
+### Mandatory local ML evidence (Phase 02A)
+
+The grocery history has 3,240 observations, 90 consecutive days from
+2026-12-23 through 2027-03-22, and 36 complete warehouse-product series.
+It is organizer-provided scenario data, not independent validation on a real
+retailer. It is unrelated to `data/pickups.json` (USB-C contractual promises);
+no grocery prediction is used by the cable recovery engine.
+
+`forecast.py` learns a pooled ridge regression of demand residuals around
+each series' historical mean. Features use prior weekday mean, last observed
+same weekday, recent seven-day mean and last observation, plus an intercept.
+Each training example uses only the historical prefix of its forecast origin.
+The fixed ridge penalty is 32. The learned coefficients are fitted by solving
+regularized normal equations using the standard library. Three expanding
+7-day holdouts are forecast without updating from the withheld week's actuals.
+Scores use real held-out rows, unrounded predictions and nonnegative outputs.
+WAPE is aggregate absolute error divided by aggregate absolute actual units;
+if the denominator is zero, WAPE is undefined. Selection is by aggregate MAE.
+
+| Actual training data through | Actual evaluation period | Train rows | Test rows |
+| --- | --- | ---: | ---: |
+| 2027-03-01 | 2027-03-02 to 2027-03-08 | 2,484 | 252 |
+| 2027-03-08 | 2027-03-09 to 2027-03-15 | 2,736 | 252 |
+| 2027-03-15 | 2027-03-16 to 2027-03-22 | 2,988 | 252 |
+
+| Method | MAE (units) | WAPE | Held-out rows |
+| --- | ---: | ---: | ---: |
+| Historical average | 1.135 | 11.782% | 756 |
+| Seasonal naive | 1.276 | 13.250% | 756 |
+| **Local ridge regression (selected)** | **0.947** | **9.835%** | **756** |
+
+The final model refits on all 3,240 pre-scenario records (14,112 derived
+training examples) and forecasts 2027-03-23 through 2027-03-29. The evidence
+includes per-series metrics, all fold dates, coefficients, exact scores and
+predictions. The committed [reference evidence](artifacts/forecast-evidence.json)
+can be regenerated with `python plan.py --evidence artifacts/forecast-evidence.json`.
+
+### Warehouse projection corrections and impact
+
+The original receipt index wrongly excluded in-transit orders; now it counts
+all due-in-window scheduled and in-transit receipts before the day's demand.
+Only planned/scheduled dispatches of the affected supplier in the half-open
+pause window are held. An explicit ETA overrides fallback lead time; absent
+ETAs use `lead_weeks * 7` calendar days, not the old unconverted value. Arrivals
+before the start are assumed reflected in opening stock; those after the
+horizon are not added to the window. Lane quote `transit_days` remains days.
+MP-478 now contributes 100 units on day 2 and MP-477 contributes 60 on day 3.
+MP-482/486/489 without explicit ETAs correctly arrive after the horizon.
+
+| Corrected receipt schedule | Projected shortage lines | Predicted unfilled units | Estimated arrivals |
+| --- | ---: | ---: | ---: |
+| Historical average | 2 | 46 | 215 |
+| Selected local regression | 3 | 58 | 215 |
+
+The forecast changes P08 from a flat 12 units/day to 6, 6, 6, 6, 29, 25, 6
+whole-unit demand across the simulated week. It also flags an extra potential
+shortage at Sanwer P10. This is **not** a claim of more actual losses or of
+improved actual stockouts. Both comparisons use the same corrected receipts,
+and the inherited conservative ceiling rounds adjusted demand up to integer
+units. Even small positive fractional forecasts can increase planned demand
+by one. The model's held-out MAE measures continuous predictions, not these
+simulated shortage outcomes. Beyond seven days, forecasts are unvalidated
+extrapolations and the report labels that limitation.
+
+### Attribution and release history
+
+Organizer upstream: [AiNexus-Club/Synapse_kit3](https://github.com/AiNexus-Club/Synapse_kit3),
+observed upstream main `a390e0253e20204bca120bc9c3260dffb4f43de2`. The supplied
+ZIP had no Git metadata; the first genuine local commit imports the actual
+completed Phase 01/02 working tree. Later commits record real implementation
+increments, not recreated upstream history. All organizer input files remain
+byte-identical (`.gitattributes` prevents checkout newline conversion).
+Future work: independent real-world validation, uncertainty intervals,
+scalable search, and explicitly authorized ERP integration; none is claimed.
+
+Phase 02A verification: the generated JSON evidence was byte-identical on two
+independent executions; 23 JavaScript tests and nine Python tests passed.
+Live Chrome showed the simulated USB-C banner, separate forecast link, real
+held-out metrics, corrected 14-day lead time and 58 projected unfilled units.
+Following the link back to the cable desk and cancelling its supplier still
+showed 3/6 at risk, first PU-216 short six; resetting restored normal supply.

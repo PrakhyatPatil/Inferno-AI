@@ -12,7 +12,7 @@ def shortage_overview(network, balances, render_table):
         location = network.warehouses[balance.warehouse].name
         product = network.products[balance.product]
         rows.append((location, product.code, first.date, first.missed, balance.missed))
-    return render_table(("Warehouse", "SKU", "First short date", "Missed that day", "Total missed"), rows)
+    return render_table(("Warehouse", "SKU", "First projected short date", "Predicted unfilled that day", "Total predicted unfilled"), rows)
 
 
 def catalogue(network, render_table):
