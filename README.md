@@ -440,4 +440,7 @@ SQLite; not claims of using scikit-learn or a hosted LLM. WCAG relative-
 luminance contrast ratio was computed from actual CSS values; physical
 screen-reader review is not certified. Independent retailer validation,
 uncertainty estimates, large-instance optimization and real integration are
-future scope. Submission method/deadline require organizer/team confirmation.
+future scope. Step 06 closed on 11 December 2026: isolated Chrome workflow
+verified, and team lead reported successful server restart/reset, physical
+offline reload, screen-reader checks, and confirmation of organizer submission
+method/deadline (exact details not recorded). See RELEASE-NOTES.md.

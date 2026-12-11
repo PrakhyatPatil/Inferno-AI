@@ -113,14 +113,28 @@ The mobile grocery report has scroll/client width 375 px and no external
 script/stylesheet tags. Live report displayed 42 predicted unfilled units,
 23–29 March 2027, 22 March cutoff and Rau P08 80 demand/10 missed as above.
 
-**Pending browser-only checks:** isolated port 8002 returned connection
-refused; the user must start the separate terminal as above. Full interactive
-approval/rejection, role handoff, double-click, refresh/restart/reset sequence
-on the fresh browser database, actual network-disconnected reload, thorough
-keyboard traversal and screen-reader announcements remain unverified in
-Chrome at this release inspection. Automated HTTP/domain tests cover their
-numerical and persistence contracts. Do not disconnect the presenter laptop
-while relying on a remote assistant; rehearse locally with Wi-Fi disabled.
+## Follow-up release verification — 11 December 2026
+
+Chrome isolated server on port 8002: normal supply 6/6; cancellation 3/6
+and PU-216 2 available for 8 at noon; INR 720 full recovery; INR 400
+cheapest and protected choices; keyboard review/back; edit invalidation;
+negative budget; late arrivals; rejection D-13 without tasks or receipts;
+double-click approval D-16, exactly five simulated tasks, Q-17 receipt
+D-16-R1 (12 units, INR 240), Q-22 receipt D-16-R2 (4 units, INR 160),
+both to Rau. Warehouse and Purchasing showed those same receipt IDs;
+Vijay Nagar showed D-16-call-PU-219. Refresh retained D-16, D-13 and
+five tasks, and focus returned to decision history after approval.
+
+Team lead reported PASS for server restart preservation, full reset,
+physical internet-off reload of both dashboards, and screen-reader
+announcement of controls and statuses. Those four manual checks were
+reported by the team lead rather than independently observed by the
+assistant; no comprehensive accessibility certification is claimed.
+The team lead also confirmed the official submission method and deadline;
+exact method and deadline were not supplied in this record. No submission
+completion is claimed. The code revision `ebb3540` was verified on GitHub
+main, with the preceding focus correction `37e991e`. Step 06 release gate
+closed on the basis of the automated, browser and team-reported checks.
 
 ## Measured recomputation
 
@@ -150,5 +164,6 @@ upstream observation `a390e0253e20204bca120bc9c3260dffb4f43de2` without
 claiming ancestry. Team repository PrakhyatPatil/Inferno-AI main had
 `a374ed6` pushed before this release. New release commits must be pushed to
 that repository (not upstream); verify the GitHub commit page after push.
-Official submission method and deadline are unconfirmed; asked team lead.
-Do not claim submission or invent a deadline.
+Team lead confirmed official submission method and deadline on 11 December
+2026; exact particulars were not supplied. Do not claim submission or invent
+a deadline.

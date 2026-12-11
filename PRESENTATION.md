@@ -75,8 +75,8 @@ historical demand and predicted values. All groceries separate from cables.
 38 tests passed (23 Node, 15 Python), plus static HTTP and disposable real
 HTTP/SQLite walkthrough. Tested local machine, small-fixture solver timings
 median 70 ms at INR 400, 101 ms at INR 720 (not end-to-end latency). Responsive
-baseline checked 1366x768 and 390x844. Actual screen-reader/offline disconnect
-and full isolated browser approval sequence need final rehearsal. Future:
+baseline checked 1366x768 and 390x844. Isolated browser approval and handoff passed; team lead reported successful
+physical offline reload and screen-reader navigation/status announcements. Future:
 independent sales validation, forecast uncertainty, larger search algorithms,
 authorized ERP integration, multi-user auth. We neither need nor use an
 external AI API. Credit organizer upstream AiNexus-Club/Synapse_kit3; original
@@ -106,16 +106,16 @@ ZIP had no Git history; actual work recorded in PrakhyatPatil/Inferno-AI.
   transaction validates the current revision, stable receipt identity, stock,
   capacity and cost. Retry returns the same approved decision.
 - Can it run offline? Designed for local-only dependencies; keep local server
-  running and verify physical internet-off reload during rehearsal.
+  running; team lead reported successful physical internet-off reload of both dashboards.
 - What is not proven? Independent real-world accuracy, general large-instance
   speed, real-world disruption avoidance, full accessibility certification.
 
 ## Submission checklist
 - Confirm official form/portal/repository submission method and deadline with
-  team/organizer. Not yet provided; do not invent.
+  team/organizer. Team lead confirmed both; exact details not recorded.
 - Push verified commits to team repo, inspect remote GitHub main; record hash.
 - Run training/tests on presentation computer, generate report, start durable
   API on free loopback port, reset a disposable demo database.
-- Verify local offline reload and keyboard/screen-reader pass with teammate.
+- Local offline reload and screen-reader pass reported by team lead; repeat at rehearsal if needed.
 - Keep README, release notes, evidence artifact and this cue card available
   even if the internet is unavailable. Use no external APIs or live actions.
