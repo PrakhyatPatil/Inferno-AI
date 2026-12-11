@@ -118,8 +118,8 @@ Save the recording locally if permitted by venue rules.
 
 ## Submission checklist
 - Confirm official form/portal/repository submission method and deadline with
-  team/organizer. Team lead supplied MLH project submission instructions and a 5:00 PM cutoff;
-  confirm exact date/time zone in the portal. Only the registered team leader
+  team/organizer. Team lead supplied MLH instructions; official portal confirms 12 Dec 2026,
+  5:00 PM IST cutoff. Only the registered team leader
   should submit. See REHEARSAL.md.
 - Push verified commits to team repo, inspect remote GitHub main; record hash.
 - Run training/tests on presentation computer, generate report, start durable

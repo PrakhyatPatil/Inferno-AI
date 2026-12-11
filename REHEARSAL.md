@@ -47,10 +47,14 @@ and record only if permitted. Keep recording locally and reset the demo.
 - Sign in with registration account; choose Submit a Project when enabled.
 - Project link, name, description, technologies; optional demo URL.
 - Select every partner/local challenge for which team is actually eligible.
-- Select Submit Project before 5:00 PM (date/time zone not explicitly given
-  in the provided instructions; verify against the venue/portal).
+- Official MLH event page checked 11 Dec 2026: submissions close 12 Dec
+  2026 at 5:00 PM IST. Submit a Project is enabled; unauthenticated visitor
+  is redirected to registration-account sign-in.
 - Repository: https://github.com/PrakhyatPatil/Inferno-AI
-- Recording, challenge eligibility and submission receipt are not yet confirmed.
+- Public prize listing: Best Use of the Google Gemini API. Our local-only
+  implementation does not use Gemini; do not claim that challenge. Confirm
+  the local/ML category eligibility from the signed-in form or organizers.
+- Recording permission and submission receipt are not yet confirmed.
 
 Project name: Save the Orders — Inferno-AI
 
