@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from 'playwright/test';
 
 async function expectNoAgent(page: Page) {
   await expect(page.getByRole('button', { name: 'Ask agent', exact: true })).toHaveCount(0);
@@ -20,7 +20,7 @@ test('real recovery approval, task dependencies, persistence, and decision histo
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeVisible();
   await page.getByRole('button', { name: 'Simulate disruption' }).click();
-  await expect(page.getByText('3 pickup promises need a recovery plan.')).toBeVisible();
+  await expect(page.locator('.departure-row.late')).toHaveCount(3);
   await page.getByRole('button', { name: 'Plan recovery', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Total recovery budget' }).fill('400');
   await page.getByLabel('Pickup to protect').selectOption('PU-218');
@@ -239,7 +239,7 @@ test('failed saves show actionable feedback and recover after a successful retry
   await expect(page.getByText('Every pickup is projected covered.', { exact: true })).toBeVisible();
   await page.unroute('**/api/action');
   await page.getByRole('button', { name: 'Simulate disruption' }).click();
-  await expect(page.getByText('3 pickup promises need a recovery plan.')).toBeVisible();
+  await expect(page.locator('.departure-row.late')).toHaveCount(3);
   await expect(page.getByText('Save needs attention', { exact: true })).toHaveCount(0);
   await expect(page.locator('.connection')).toHaveText('Connected');
 });

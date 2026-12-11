@@ -8,3 +8,8 @@ frontend/src/generated/
 test-results/
 playwright-report/
 frontend/.browser-stop
+
+.next/
+next-env.d.ts
+*.tsbuildinfo
+ui-check.log

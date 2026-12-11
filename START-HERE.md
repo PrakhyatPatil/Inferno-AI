@@ -1,20 +1,11 @@
-# Start here
+# Run Inferno AI
 
-Read [PS.md](PS.md) for the challenge. You can extend this starter, reuse parts of it, or build your own tool from scratch.
+Install Node.js 22.13 or newer. From the repository root, run `npm ci` and `npm run dev`. Open http://localhost:3000. The default demo saves the simulated work in this browser tab. Vercel builds this same interface with `npm run build`.
 
-To try the durable desk, run these commands from this folder with Python 3.10+
-and Node.js 20+.
-
-```sh
-python plan.py
-python desk_server.py
-```
-
-Open [the pickup desk](http://127.0.0.1:8000/). If port 8000 is in use,
-run `python desk_server.py --port 8001` and open port 8001.
+For a durable SQLite desk, start `python desk_server.py` in another terminal. In PowerShell set `$env:INFERNO_DESK_URL = 'http://127.0.0.1:8000'` before starting Next.js (and before building for production). Open the Next.js address on port 3000.
 
 1. On **Overview**, check that all six pickups are covered. Choose **Simulate disruption**. The first affected promise is PU-216 at Rau on 26 March at 12:00 IST.
-2. Open **Recovery planner**. Set the total budget to ₹400, choose PU-218 as the pickup to protect, and choose **Apply & calculate**. Select the **Protect PU-218** card, review, and approve the ₹400 plan.
+2. Open **Recovery planner**. Set the total budget to â‚¹400, choose PU-218 as the pickup to protect, and choose **Apply & calculate**. Select the **Protect PU-218** card, review, and approve the â‚¹400 plan.
 3. Open **Team tasks**. Mark the 12-unit Q-17 transfer dispatched and the 4-unit Q-22 backup purchase booked. The receiving actions then unlock. Mark the two Rau receipts received and record the Vijay Nagar customer-call task. All actions are simulated.
 4. Explore **Pickup commitments**, **Stock & transfers**, and **Decision history**.
    **Demand outlook** shows the separate grocery forecasting dataset.

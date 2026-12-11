@@ -12,7 +12,7 @@ stop_file = Path(__file__).resolve().parent / '.browser-stop'
 stop_file.unlink(missing_ok=True)
 
 with TemporaryDirectory(prefix='inferno-ui-') as directory:
-    with create_server(Path(directory) / 'desk.sqlite3', 8017) as server:
+    with create_server(Path(directory) / 'desk.sqlite3', 8018) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

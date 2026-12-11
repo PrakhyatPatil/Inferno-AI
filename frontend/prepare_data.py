@@ -26,7 +26,7 @@ payload.update({
                'rows': [asdict(row) for row in b.rows]} for b in projection.balances],
     'deliveries': [asdict(d) for d in projection.deliveries],
 })
-target = ROOT / 'frontend/src/generated/outlook.json'
+target = ROOT / 'frontend/src/outlook.json'
 target.parent.mkdir(parents=True, exist_ok=True)
 target.write_text(json.dumps(payload, default=str, separators=(',', ':')), encoding='utf-8')
 print('Exported 36 forecast series using the existing Python projection. No backend changes.')

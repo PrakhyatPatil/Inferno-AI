@@ -1,17 +1,13 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { demoFetch } from '../../hosted-demo.mjs';
+const durable = process.env.NEXT_PUBLIC_DURABLE_DESK === 'yes';
+const request = durable ? fetch : demoFetch;
 import { createPortal } from 'react-dom';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, type HTMLMotionProps } from 'motion/react';
 import { Activity, ArrowRight, ArrowUpRight, Box, CalendarDays, Check, CheckCheck, ChevronDown, CircleAlert, CircleCheck, Clock3, Flame, History, LayoutDashboard, Menu, MessageSquare, Package, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag, SlidersHorizontal, Target, Truck, Wallet, Warehouse, X, Zap, type LucideIcon } from 'lucide-react';
 import { date, decisionStatus, deliveryCancelled, dispatchLimit, money, pickupBoard, planScenario, taskStatus, type Order, type Recovery, type State } from './domain';
-import outlookData from './generated/outlook.json';
-import './styles.css';
-import './theme.css';
+import outlookData from './outlook.json';
 import { GroupedBarChart, StackedBarChart, StackedColumnChart } from './charts';
-import './refinements.css';
-import './forecast-refinement.css';
-import './inventory-refinement.css';
-import './polish.css';
 
 type Page = 'overview' | 'recovery' | 'orders' | 'tasks' | 'inventory' | 'forecast' | 'history';
 const pages: { id: Page; label: string; icon: LucideIcon; group: string }[] = [
@@ -71,7 +67,7 @@ const draftFor = (s: State): Draft => ({ budget: String(s.scenario.budget), prio
 type Action = Record<string, unknown>;
 interface Context { state: State; board: Order[]; recovery: Recovery | null; calculationError: string; busy: boolean; act: (action: Action) => Promise<boolean>; navigate: (page: Page) => void; name: (id: string) => string }
 
-function App() {
+export default function App() {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [page, setPage] = useState<Page>(currentPage), [collapsed, setCollapsed] = useState(false), [mobileNav, setMobileNav] = useState(false);
   const [isMobile, setIsMobile] = useState(() => innerWidth <= 760);
@@ -94,7 +90,7 @@ function App() {
     document.addEventListener('keydown', trapFocus);
     return () => { document.removeEventListener('keydown', trapFocus); navTrigger.current?.focus(); };
   }, [mobileNav, isMobile]);
-  const load = useCallback(async () => { setLoading(true); setError(''); try { const res = await fetch('/api/state', { cache: 'no-store' }); if (!res.ok) throw Error(); const reply = await res.json(); if (!reply.state?.scenario) throw Error(); setState(reply.state); setDraft(draftFor(reply.state)); } catch { setError('The local desk is not connected. Start python desk_server.py, then reconnect. Your saved data stays on the server.'); } finally { setLoading(false); } }, []);
+  const load = useCallback(async () => { setLoading(true); setError(''); try { const res = await request('/api/state', { cache: 'no-store' }); if (!res.ok) throw Error(); const reply = await res.json(); if (!reply.state?.scenario) throw Error(); setState(reply.state); setDraft(draftFor(reply.state)); } catch { setError(!durable ? 'The demo could not load. Enable session storage and reconnect.' : 'The local desk is not connected. Start python desk_server.py, then reconnect. Your saved data stays on the server.'); } finally { setLoading(false); } }, []);
   useEffect(() => { void load(); const listener = () => { setPage(currentPage()); setMobileNav(false); }; addEventListener('hashchange', listener); return () => removeEventListener('hashchange', listener); }, [load]);
   useEffect(() => { document.title = `Inferno — ${pages.find(p => p.id === page)?.label}`; heading.current?.focus({ preventScroll: true }); document.querySelector('.content-scroll')?.scrollTo(0, 0); }, [page]);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), noticeError ? 14000 : 6500); return () => clearTimeout(timer); }, [notice, noticeError]);
@@ -104,7 +100,7 @@ function App() {
     if (!state || busyRef.current) return false;
     busyRef.current = true; setBusy(true); setNotice('');
     try {
-      const res = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: state.revision, ...action }) });
+      const res = await request('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: state.revision, ...action }) });
       const reply = await res.json();
       if (reply.state) { setState(reply.state); if (action.type === 'inputs' && reply.ok || action.type === 'reset' && reply.ok) setDraft(draftFor(reply.state)); }
       if (!res.ok || !reply.ok) throw Error((reply.error || 'Could not save this action.') + (reply.state ? ' Latest saved state loaded; review before retrying.' : ''));
@@ -126,7 +122,7 @@ function App() {
       <div className="sidebar-bottom"><button className="collapse-control" onClick={() => { setCollapsed(!collapsed); setMobileNav(false); }} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}<span className="nav-text">Collapse sidebar</span></button></div>
     </aside>
     <div className="main-shell" inert={isMobile && mobileNav}>
-      <header className="topbar"><div className="breadcrumbs"><button ref={navTrigger} className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><span>Save the Orders</span><span className="topbar-product">Operations</span></div><div className="topbar-actions"><span className={`connection ${noticeError ? 'save-error' : ''}`} role="status"><i className={`live-dot ${!state || noticeError ? 'offline' : ''}`}/>{busy ? 'Saving changes' : noticeError ? 'Save needs attention' : state ? 'Connected' : loading ? 'Connecting' : 'Disconnected'}</span></div></header>
+      <header className="topbar"><div className="breadcrumbs"><button ref={navTrigger} className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><span>Save the Orders</span><span className="topbar-product">Operations</span></div><div className="topbar-actions"><span className={`connection ${noticeError ? 'save-error' : ''}`} role="status"><i className={`live-dot ${!state || noticeError ? 'offline' : ''}`}/>{busy ? 'Saving changes' : noticeError ? 'Save needs attention' : state ? durable ? 'Local ledger' : 'Browser-tab demo' : loading ? 'Connecting' : 'Disconnected'}</span></div></header>
     <main className="content-scroll" id="main-content" tabIndex={-1}><div className="page-heading"><div><h1 ref={heading} tabIndex={-1}>{titles[page][0]}</h1><p>{titles[page][1]}</p></div><div className="date-chip"><CalendarDays size={15}/>{date(page === 'forecast' ? outlookData.forecast_start : state?.scenario.start || '2027-03-25')} – {date(page === 'forecast' ? outlookData.forecast_end : state ? new Date(Date.parse(state.scenario.start + 'T00:00Z') + (state.scenario.days - 1) * 86400000).toISOString().slice(0, 10) : '2027-03-31')}<span>IST</span></div></div>
       {loading ? <div className="loading-state"><span className="loading-orbit"/><h2>Connecting the dots.</h2><p>Loading your saved operations workspace…</p></div> : error || !ctx ? <Panel><Empty icon={CircleAlert} title="Let’s reconnect your desk.">{error}</Empty><div className="center-action"><Button icon={RefreshCw} onClick={() => void load()}>Reconnect</Button></div></Panel> : <motion.div key={page} initial={reducedMotion ? false : "hidden"} animate="show" variants={pageMotion} className="page-body">
         {page === 'overview' && <Overview {...ctx}/>}
@@ -140,7 +136,7 @@ function App() {
       {state && <footer className="page-footer"><span>Scenario data · {page === 'forecast' ? 'Grocery demand' : state.scenario.product}</span><button onClick={() => setResetOpen(true)}>Demo controls <SlidersHorizontal size={12}/></button></footer>}
     </main></div>
     <AnimatePresence>{notice && <motion.div key={notice} className={`toast visible ${noticeError ? "error" : ""}`} style={{ x: "-50%" }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: .18 }} role="status" aria-live="polite">{noticeError ? <CircleAlert size={18}/> : <CircleCheck size={18}/>}<span>{notice}</span><button className="icon-button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={15}/></button></motion.div>}</AnimatePresence>
-    {busy && <div className="saving-indicator" role="status"><span className="mini-spinner"/> Saving to local desk</div>}
+    {busy && <div className="saving-indicator" role="status"><span className="mini-spinner"/> Saving changes</div>}
     <AnimatePresence>{resetOpen && <Modal title="Demo controls" close={() => setResetOpen(false)}><p className="muted">Restore the supplier schedule without clearing commitments, or start the entire simulated scenario again.</p><div className="reset-option"><h3>Supplier status</h3><p>{state?.cancelled ? 'Supplier dispatches are paused.' : 'Supplier dispatches are scheduled.'} Decisions and receipts are retained.</p><Button variant="secondary" disabled={busy} onClick={async () => { await act({ type: 'toggle' }); setResetOpen(false); }}>{state?.cancelled ? 'Restore supplier schedule' : 'Record supplier cancellation'}</Button></div><div className="reset-option danger-zone"><h3>Reset full demo</h3><p>This clears all simulated decisions, receipts, and tasks and restores the original fixture.</p><Button variant="danger" disabled={busy} onClick={async () => { if (confirm('Clear all simulated decisions, receipts and tasks?')) { await act({ type: 'reset' }); setResetOpen(false); } }}>Reset full demo</Button></div></Modal>}</AnimatePresence>
   </div></MotionConfig>;
 }
@@ -159,10 +155,16 @@ function Overview({ state, board, navigate, act, busy, name }: Context) {
   } }));
   const routes = state.scenario.quotes.map(q => { const used = state.dispatches.filter(r => r.quote === q.id).reduce((n, r) => n + r.units, 0); return { label: `${q.id} / ${name(q.source)}`, values: { used, remaining: Math.max(0, q.capacity - used) } }; });
   return <>
-    <section className={`status-banner ${risk.length ? 'attention' : ''}`}>
-      <span className="status-symbol">{risk.length ? <CircleAlert size={21}/> : <ShieldCheck size={21}/>}</span>
-      <div><h2>{risk.length ? `${risk.length} pickup promises need a recovery plan.` : 'Every pickup is projected covered.'}</h2><p>{risk[0] ? `${risk[0].id} is first at risk / ${name(risk[0].location)} / ${date(risk[0].due, true)} IST` : state.cancelled ? 'Current commitments cover the supplier disruption.' : 'Supplier deliveries are on schedule.'}</p></div>
-      <Button variant="secondary" icon={state.cancelled ? ArrowRight : Zap} disabled={busy} onClick={() => state.cancelled ? navigate('recovery') : void act({ type: 'toggle' })}>{state.cancelled ? 'Plan recovery' : 'Simulate disruption'}</Button>
+    <section className="dispatch-hero">
+      <div className="hero-intro">
+        <span className="overline"><i/> Pickup operations</span>
+        <h2>Keep every<br/><em>pickup promise.</em></h2>
+        <p aria-live="polite">{risk[0] ? `${risk[0].id} at ${name(risk[0].location)} is first at risk. ${risk[0].units - risk[0].available} units needed by ${date(risk[0].due,true)} IST.` : 'Every pickup is projected covered.'}</p>
+        <div className="hero-actions"><Button icon={state.cancelled ? ArrowRight : Zap} disabled={busy} onClick={() => state.cancelled ? navigate('recovery') : void act({type:'toggle'})}>{state.cancelled ? 'Plan recovery' : 'Simulate disruption'}</Button><button className="board-link" onClick={() => navigate('orders')}>View pickups ↗</button></div>
+      </div>
+      <div className="departure"><header><strong>Dispatch board</strong><span>{covered.length} / {board.length} covered</span></header>
+        {board.map(o => <div key={o.id} className={'departure-row ' + (o.atRisk ? 'late' : '')}><b>{o.id}</b><span>{name(o.location)}</span><time>{o.due.slice(11,16)}</time><small>{o.atRisk ? 'At risk' : 'Covered'}</small></div>)}
+      </div>
     </section>
     <div className="metrics-grid three summary-metrics">
       <Metric label="Pickups covered" value={<>{covered.length}<span> / {board.length}</span></>} note={`${risk.length} at risk / committed projection`} icon={ShoppingBag} tone={risk.length ? 'amber' : 'lime'}/>
@@ -402,5 +404,3 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   }, []);
   return createPortal(<motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .16 }} onClick={e => { if (e.target === e.currentTarget) close(); }}><motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className="modal" initial={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : 12, scale: reduced ? 1 : .985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: reduced ? 0 : 6, scale: reduced ? 1 : .99 }} transition={{ duration: reduced ? 0 : .2, ease }}><div className="modal-heading"><button className="icon-button" aria-label="Close dialog" onClick={close}><X size={20}/></button><h2 id={titleId}>{title}</h2></div><div className="modal-content">{children}</div></motion.div></motion.div>, document.body);
 }
-
-createRoot(document.getElementById('root')!).render(<App/>);

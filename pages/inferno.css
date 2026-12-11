@@ -1,0 +1,33 @@
+:root { --bg:#f6f3eb; --ink:#25251f; --accent:#bc4016; --accent-dark:#913313; --accent-soft:#ffe6d8; --line:#dedbd1; --purple:#aa4923; }
+.main-shell,.content-scroll { background:#f6f3eb }
+.sidebar,.topbar { background:#fbfaf5; border-color:var(--line) }
+.brand-symbol,.button.primary { background:#bc4016;color:white;border-color:#bc4016 }
+.brand-dot,.brand .brand-dot {color:#c44616}
+.nav-link.active,.nav-link.active:hover {background:#ffe6d8;color:#702e16}
+.nav-link.active svg,.text-link {color:#984020}
+.nav-active-mark {background:#bf4316}
+.page-heading h1,.section-title h2,.panel-heading h2 {color:#272820;letter-spacing:-.04em}
+.dispatch-hero {display:grid;grid-template-columns:1fr 1.12fr;overflow:hidden;background:#262922;color:#faf8ed;border-radius:19px;align-items:center;padding:clamp(20px,3vw,52px);gap:clamp(20px,3vw,50px)}
+.overline,.departure header span,.departure-row b,.departure-row time {font:600 11px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.04em}
+.overline {text-transform:uppercase;display:flex;align-items:center;gap:8px;color:#dfdccf}
+.overline i {width:19px;height:3px;background:#ff8246}
+.hero-intro h2 {font:550 clamp(42px,4.7vw,84px)/.99 Georgia,serif;letter-spacing:-.064em;margin:23px 0 17px;color:#fffdf4}
+.hero-intro em {color:#ffa475;font-weight:normal}
+.hero-intro p {font-size:14px;color:#deded2;line-height:1.6;max-width:41ch}
+.hero-actions {display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:24px}
+.hero-actions .button.primary {background:#ffa475;color:#25251f;border:0;border-radius:25px;padding:12px 18px}
+.board-link {color:#fffdf4;background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.departure {background:#32362d;padding:16px;border:1px solid #55594c;border-radius:12px;min-width:0}
+.departure header,.departure-row {display:flex;gap:8px;align-items:center;justify-content:space-between}
+.departure header {padding:0 0 14px;color:#fffdf5}
+.departure header span {color:#ced2c1}
+.departure-row {display:grid;grid-template-columns:auto 1fr auto auto;border-top:1px solid #525649;padding:11px 0;font-size:12px;color:#eeede5}
+.departure-row small {color:#c6e7a3;text-align:right}
+.departure-row.late small {color:#ffb591}
+.departure-row.late {animation:alert-in .7s ease-out}
+@keyframes alert-in {from {background:#67432e} to {background:transparent}}
+.panel,.metric,.plan-card {border-color:#dfdcd1;border-radius:14px}
+.plan-card.selected,.review-bar {border-color:#cb794f;background:#fff8f0}
+@media(max-width:1100px){.dispatch-hero {grid-template-columns:1fr}.departure {width:100%}}
+@media(max-width:480px){.dispatch-hero {padding:19px}.departure {padding:12px}.departure-row {gap:5px}}
+@media(prefers-reduced-motion:reduce){.departure-row.late {animation:none}}
