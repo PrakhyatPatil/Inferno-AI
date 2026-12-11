@@ -13,7 +13,8 @@ def main():
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for path in ("/", "/desk.mjs", "/desk.css", "/operations.mjs", "/data/pickups.json"):
+            for path in ("/", "/desk.mjs", "/desk.css", "/operations.mjs", "/manager.mjs",
+                         "/recovery.mjs", "/desk_state.mjs", "/outlook.html", "/data/pickups.json"):
                 with urlopen(f"http://127.0.0.1:{server.server_port}{path}", timeout=5) as response:
                     assert response.status == 200, (path, response.status)
                     assert response.read(), f"Empty asset: {path}"

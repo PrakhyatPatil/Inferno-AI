@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Warehouse demand &amp; shortage outlook</title>
+  <link rel="stylesheet" href="desk.css?v=3">
+</head>
+<body>
+  <header class="toolbar"><a class="brand" href="./">Save the Orders</a></header>
+  <main>
+    <h1>Warehouse demand &amp; shortage outlook</h1>
+    <p class="simulation-note">Simulated scenario · Organizer-provided grocery data · Separate from USB-C pickup commitments.</p>
+    <p id="status" role="status">Checking local forecast report…</p>
+    <p><a href="out/report.html" id="report" hidden>Open generated warehouse report</a></p>
+    <p id="instructions" hidden>Generate the local report from the project folder with <code>python plan.py</code>, then reload this page.</p>
+    <p><a href="./">Return to pickup desk</a></p>
+  </main>
+  <script type="module">
+    const available = async path => {
+      try { return (await fetch(path, { method: "HEAD", cache: "no-store" })).ok; }
+      catch { return false; }
+    };
+    const [report, evidence] = await Promise.all([
+      available("out/report.html"), available("artifacts/forecast-evidence.json"),
+    ]);
+    if (report) {
+      document.getElementById("report").hidden = false;
+      document.getElementById("status").textContent = "Local warehouse report available.";
+      location.replace("out/report.html");
+    } else {
+      document.getElementById("status").textContent = evidence
+        ? "Local model evidence exists. Generate the warehouse report to view its projections."
+        : "Model training pending.";
+      document.getElementById("instructions").hidden = false;
+    }
+  </script>
+</body>
+</html>

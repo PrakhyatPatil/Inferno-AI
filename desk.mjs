@@ -1,6 +1,8 @@
 import {
   deliveryCancelled, pickupBoard, timelineDays, dispatchedUnits, dispatchSpend, dispatchLimit, recordDispatch,
 } from "./operations.mjs";
+import { managerView } from "./manager.mjs";
+import { taskStatus } from "./desk_state.mjs";
 
 export { deliveryCancelled, pickupBoard };
 
@@ -10,7 +12,7 @@ const dateTime = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone,
 });
 const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone });
-const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const localDate = value => new Date((value.includes("T") ? value : value + "T00:00") + "+05:30");
 const when = value => dateTime.format(localDate(value));
 
@@ -97,26 +99,31 @@ function shortageTimeline(scenario, shops, board) {
       )));
     }));
   });
-  return panel("Shortage timeline", table(headers, rows, "Shortage timeline by shop and date", "timeline"));
+  return panel("Shortage timeline · before proposed recovery", table(headers, rows, "Shortage timeline by shop and date", "timeline"));
 }
 
 function purchasingView(context) {
-  const { scenario, state, shops, name, board, refresh } = context;
+  const { scenario, state, shops, name, board, perform } = context;
   const risks = board.filter(order => order.atRisk);
-  const first = risks[0];
+  const normal = pickupBoard(scenario, false, state.dispatches);
+  const first = risks.find(order => normal.find(original => original.id === order.id && !original.atRisk)) ?? risks[0];
   const toggle = button(state.cancelled ? "Reset supplier status" : "Record supplier cancellation", "primary");
   toggle.id = "supplier-toggle";
-  toggle.addEventListener("click", () => {
-    state.cancelled = !state.cancelled;
-    refresh(state.cancelled ? "Supplier cancellation recorded." : "Original supplier schedule restored.", toggle.id);
-  });
+  toggle.addEventListener("click", () => perform({ type: "toggle" }, toggle.id));
 
   const brief = el("div", "brief", el("strong", "brief-count", String(risks.length) + " / " + board.length),
     el("div", "", el("strong", "", "pickups at risk"),
       el("p", "", first ? "First shortage · " + name(first.location) + " · " + first.id + " · " + when(first.due) +
         " · " + (first.units - first.available) + " units short" : (board.length ? "All scheduled pickups are covered." : "No pickups scheduled."))));
   brief.classList.toggle("has-risk", Boolean(first));
-  brief.setAttribute("role", "status");
+  if (first) {
+    const blocked = scenario.deliveries.filter(delivery => delivery.location === first.location &&
+      delivery.eta <= first.due && deliveryCancelled(delivery, scenario, state.cancelled));
+    brief.append(el("p", "brief-detail", first.units + " required · " + first.available + " available · " +
+      (blocked.length ? "Cancelled inbound " + blocked.map(delivery => delivery.id).join(", ") : "Insufficient available stock by deadline")));
+  } else {
+    brief.append(el("p", "brief-detail", (board.length - risks.length) + " of " + board.length + " projected on-time pickups"));
+  }
 
   const deliveries = scenario.deliveries.map(delivery => [
     el("div", "", el("strong", "code", delivery.id), el("small", "", name(delivery.location))),
@@ -134,6 +141,8 @@ function purchasingView(context) {
   return [
     heading("Purchasing", scenario.supplier + (state.cancelled ? " · " + scenario.days + "-day dispatch pause" : " · Dispatches scheduled"), toggle),
     brief,
+    managerView(context, { el, button, panel, field, selector, when, money, badge }),
+    staffTasks(context, "purchase"),
     shortageTimeline(scenario, shops, board),
     el("div", "columns",
       panel("Supplier deliveries", listing(deliveries, "No supplier deliveries.")),
@@ -143,7 +152,8 @@ function purchasingView(context) {
   ];
 }
 
-function shopView({ scenario, state, shops, board, name, refresh }) {
+function shopView(context) {
+  const { scenario, state, shops, board, name, refresh } = context;
   const shop = shops.find(location => location.id === state.shop);
   if (!shop) return [heading("Shop pickup queue", "No shops in this scenario.")];
 
@@ -159,12 +169,16 @@ function shopView({ scenario, state, shops, board, name, refresh }) {
     el("td", "number", String(order.units)), el("td", "number", String(order.available)),
     el("td", "", pickupStatus(order)),
   ));
-  const incoming = state.dispatches.filter(dispatch => dispatch.location === shop.id).map(dispatch => [
+  const receipts = state.dispatches.filter(dispatch => dispatch.location === shop.id);
+  const incoming = receipts.map(dispatch => [
     el("div", "", el("strong", "code", dispatch.id), el("small", "", name(dispatch.source))),
-    el("div", "ledger-end", el("strong", "", dispatch.units + " units"), el("small", "", "ETA " + when(dispatch.eta))),
+    el("div", "ledger-end", el("strong", "", dispatch.units + " units"), el("small", "", "ETA " + when(dispatch.eta) + " · " + dispatch.status)),
   ]);
   return [
     heading("Shop pickup queue", shop.name + " · " + shop.stock + " units at opening", el("div", "inline-field", field("Shop", select))),
+    staffTasks(context, "shop", shop.id),
+    panel("Simulated receipt status", el("p", "panel-note", receipts.filter(r => r.status === "received").reduce((n, r) => n + r.units, 0) + " units marked received · " +
+      receipts.filter(r => r.status !== "received").reduce((n, r) => n + r.units, 0) + " units still expected. Pickup projections use each receipt's estimated ETA.")),
     panel("Pickup commitments", el("p", "panel-note", (orders.length - risks) + " covered · " + risks + " at risk"),
       rows.length ? table(["Order", "Pickup deadline", "Units needed", "Available at deadline", "Stock check"],
         rows, shop.name + " pickup commitments") : el("p", "empty", "No pickups for this shop.")),
@@ -172,7 +186,8 @@ function shopView({ scenario, state, shops, board, name, refresh }) {
   ];
 }
 
-function warehouseView({ scenario, state, warehouses, name, refresh, feedback }) {
+function warehouseView(context) {
+  const { scenario, state, warehouses, name } = context;
   const spend = dispatchSpend(state.dispatches);
   const stockRows = warehouses.map(warehouse => {
     const used = dispatchedUnits(state.dispatches, "source", warehouse.id);
@@ -183,24 +198,25 @@ function warehouseView({ scenario, state, warehouses, name, refresh, feedback })
   const quotes = scenario.quotes.filter(quote => warehouses.some(warehouse => warehouse.id === quote.source) &&
     quote.destinations.length);
   const dispatch = quotes.length
-    ? dispatchForm({ scenario, state, name, refresh, feedback }, quotes)
+    ? dispatchForm(context, quotes)
     : el("p", "empty", "No warehouse routes available.");
-  const history = state.dispatches.map(item => el("tr", "", el("td", "code", item.id),
+  const history = state.dispatches.filter(item => warehouses.some(w => w.id === item.source)).map(item => el("tr", "", el("td", "code", item.id),
     el("td", "", name(item.source)), el("td", "", name(item.location)), el("td", "", when(item.eta)),
-    el("td", "number", String(item.units)), el("td", "number", money.format(item.cost))));
+    el("td", "number", String(item.units)), el("td", "number", money.format(item.cost)), el("td", "", item.status)));
 
   return [
     heading("Warehouse dispatch", scenario.product + " · " + money.format(scenario.budget - spend) + " budget remaining"),
+    staffTasks(context, "transfer"),
     el("div", "columns warehouse-columns",
-      panel("Warehouse stock", table(["Warehouse", "Opening", "Dispatched", "Available"], stockRows, "Warehouse stock")),
+      panel("Warehouse stock", table(["Warehouse", "Opening", "Committed", "Available"], stockRows, "Warehouse stock")),
       panel("Manual dispatch", dispatch)),
     panel("Dispatch log", history.length
-      ? table(["Transfer", "Warehouse", "Receiving shop", "ETA", "Units", "Cost"], history, "Dispatch log")
+      ? table(["Receipt", "Source", "Receiving shop", "Estimated arrival", "Units", "Cost", "Status"], history, "Dispatch log")
       : el("p", "empty", "No manual dispatches this shift.")),
   ];
 }
 
-function dispatchForm({ scenario, state, name, refresh, feedback }, quotes) {
+function dispatchForm({ scenario, state, name, refresh, feedback, perform }, quotes) {
   const quote = quotes.find(item => item.id === state.quote) ?? quotes[0];
   state.quote = quote.id;
   if (!quote.destinations.includes(state.destination)) state.destination = quote.destinations[0];
@@ -230,13 +246,11 @@ function dispatchForm({ scenario, state, name, refresh, feedback }, quotes) {
     field("Receiving shop", destination), field("Units", units)),
   el("p", "muted", "ETA " + when(quote.eta) + " · " + money.format(quote.costPerUnit) + " / unit · " +
     (limit ? "Up to " + limit + " units" : "No units available")), submit);
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     try {
-      const item = recordDispatch(scenario, state.dispatches, quote, destination.value, units.valueAsNumber);
-      state.dispatches.push(item);
-      refresh(item.id + " recorded · " + item.units + " units to " + name(item.location) + ".",
-        dispatchLimit(scenario, state.dispatches, quote) ? units.id : route.id);
+      recordDispatch(scenario, state.dispatches, quote, destination.value, units.valueAsNumber);
+      await perform({ type: "manual", quote: quote.id, location: destination.value, units: units.valueAsNumber }, route.id);
     } catch (error) {
       feedback.textContent = error.message;
     }
@@ -244,19 +258,45 @@ function dispatchForm({ scenario, state, name, refresh, feedback }, quotes) {
   return form;
 }
 
+function staffTasks({ state, name, perform }, role, location) {
+  const tasks = state.tasks.filter(t => role === "shop"
+    ? ["receive", "call"].includes(t.type) && t.location === location : t.type === role);
+  const rows = tasks.map(task => {
+    const receipt = state.dispatches.find(r => r.id === task.receiptId);
+    const status = taskStatus(task, state);
+    const title = task.type === "call" ? "Call customer · " + task.orderId
+      : (task.type === "transfer" ? "Transfer slip" : task.type === "purchase" ? "Backup booking" : "Expected receipt") + " · " + receipt.quote;
+    const detail = task.type === "call" ? "Revised pickup time pending confirmation."
+      : receipt.units + " units · " + name(receipt.source) + " → " + name(receipt.location) + " · Estimated arrival " + when(receipt.eta) + " IST";
+    const action = task.type === "transfer" ? ["Mark dispatched", "dispatched"]
+      : task.type === "purchase" ? ["Mark booked", "booked"] : task.type === "receive" ? ["Mark received", "received"] : ["Mark call completed", "completed"];
+    const control = button(action[0], "secondary");
+    control.disabled = status === "completed" || status === "awaiting source action";
+    control.addEventListener("click", () => perform({ type: "task", taskId: task.id, next: action[1] }, "staff-tasks"));
+    return el("article", "staff-task", el("div", "", el("strong", "", title), el("p", "", detail),
+      el("small", "muted", task.decisionId + " · " + (receipt?.id || task.id) + " · " + status +
+        (receipt ? " · Receipt status: " + receipt.status : ""))), control);
+  });
+  const section = panel("Simulated staff tasks", ...(rows.length ? rows : [el("p", "empty", "No simulated tasks for this workspace.")]));
+  section.id = "staff-tasks";
+  section.tabIndex = -1;
+  return section;
+}
+
 async function start() {
   const feedback = document.querySelector("#feedback");
   const workspace = document.querySelector("#workspace");
   const switcher = document.querySelector("#switch");
   try {
-    const response = await fetch("./data/pickups.json", { cache: "no-store" });
-    if (!response.ok) throw new Error("Could not read data/pickups.json.");
-    const scenario = await response.json();
+    const response = await fetch("./api/state", { cache: "no-store" });
+    if (!response.ok) throw new Error("Start the durable desk server with python desk_server.py.");
+    const persisted = (await response.json()).state;
+    const scenario = persisted.scenario;
     const shops = scenario.locations.filter(location => location.kind === "shop");
     const warehouses = scenario.locations.filter(location => location.kind === "warehouse");
     const names = new Map(scenario.locations.map(location => [location.id, location.name]));
     const name = id => names.get(id) ?? id;
-    const state = { cancelled: false, dispatches: [], shop: shops[0]?.id };
+    const state = { ...persisted, shop: shops[0]?.id, policy: "cheapest", busy: false };
     const views = { purchasing: purchasingView, shop: shopView, warehouse: warehouseView };
 
     document.querySelector("#scenario").textContent = scenario.name;
@@ -265,10 +305,64 @@ async function start() {
     document.querySelector("#date-range").textContent = days.length
       ? date.format(localDate(days[0])) + " – " + date.format(localDate(days.at(-1))) : "";
 
+    function openWorkspace(role, shop, focusId) {
+      if (shop) state.shop = shop;
+      switcher.value = role;
+      refresh("", focusId);
+    }
+
+    function accept(next) {
+      Object.assign(scenario, next.scenario);
+      Object.assign(state, next, { scenario, decision: undefined, policy: "cheapest" });
+    }
+
+    async function perform(action, focusId) {
+      if (state.busy) return false;
+      state.busy = true;
+      switcher.disabled = true;
+      workspace.inert = true;
+      feedback.textContent = "Saving simulated action…";
+      try {
+        const response = await fetch("./api/action", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ revision: state.revision, ...action }),
+        });
+        const reply = await response.json();
+        if (!response.ok || !reply.ok) {
+          if (reply.state && reply.state.revision !== state.revision) {
+            accept(reply.state);
+            refresh(reply.error + " Latest state loaded.");
+          } else feedback.textContent = reply.error || "Save failed. Retry the action.";
+          return false;
+        }
+        accept(reply.state);
+        refresh(reply.message, focusId);
+        return true;
+      } catch (error) {
+        feedback.textContent = "Save response unavailable. Retry the same action or refresh to recover the latest state.";
+        return false;
+      } finally {
+        state.busy = false;
+        workspace.inert = false;
+        switcher.disabled = false;
+      }
+    }
+
     function refresh(message = "", focusId) {
       const board = pickupBoard(scenario, state.cancelled, state.dispatches);
       const view = views[switcher.value];
-      workspace.replaceChildren(...view({ scenario, state, shops, warehouses, name, board, refresh, feedback }));
+      const reset = button("Reset full demo…", "secondary");
+      reset.id = "full-reset";
+      reset.addEventListener("click", () => {
+        const confirm = button("Confirm full demo reset", "secondary");
+        const cancel = button("Cancel reset", "secondary");
+        confirm.addEventListener("click", () => perform({ type: "reset" }, "full-reset"));
+        cancel.addEventListener("click", () => refresh("", reset.id));
+        reset.parentNode.replaceChildren(el("span", "", "Clear all simulated decisions, receipts and tasks?"), confirm, cancel);
+        confirm.focus();
+      });
+      workspace.replaceChildren(...view({ scenario, state, shops, warehouses, name, board, refresh, feedback, perform, openWorkspace }),
+        el("div", "manager-actions", reset));
       feedback.textContent = message;
       if (focusId) document.getElementById(focusId)?.focus();
     }
@@ -279,7 +373,7 @@ async function start() {
     switcher.disabled = false;
     switcher.addEventListener("change", () => refresh());
   } catch (error) {
-    feedback.textContent = "Pickup data did not load. Check data/pickups.json and serve this folder over HTTP.";
+    feedback.textContent = "Durable desk unavailable. Run python desk_server.py and open the loopback address.";
     feedback.classList.add("error");
     console.error(error);
   }
