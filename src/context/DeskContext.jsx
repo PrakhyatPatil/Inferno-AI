@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
+import * as apiActions from '../api/actions.js';
 
 // Action types
 export const ActionTypes = {
@@ -27,6 +28,9 @@ export const ActionTypes = {
   SET_DISPATCHES: 'SET_DISPATCHES',
   SET_REVISION: 'SET_REVISION',
   SET_DIRTY: 'SET_DIRTY',
+  SET_DEMAND_METHOD: 'SET_DEMAND_METHOD',
+  SET_SELECTED_WAREHOUSE: 'SET_SELECTED_WAREHOUSE',
+  SET_SELECTED_PRODUCT: 'SET_SELECTED_PRODUCT',
 };
 
 // Initial state shape matching server
@@ -44,6 +48,9 @@ const initialState = {
     shop: null,
     policy: 'cheapest',
     busy: false,
+    demandMethod: 'adaptive-seasonal',
+    selectedWarehouse: '',
+    selectedProduct: '',
   },
   // UI state
   workspace: 'purchasing',
@@ -76,6 +83,9 @@ function deskReducer(state, action) {
       // Compute initial board
       const board = computePickupBoard(scenario, serverState.cancelled, serverState.dispatches);
 
+      // Preserve dirty state if inputs haven't been applied
+      const preservedDirty = state.dirty;
+
       return {
         ...state,
         scenario,
@@ -88,7 +98,7 @@ function deskReducer(state, action) {
         board,
         decision: null,
         feedback: '',
-        dirty: { budget: false, priority: false, etas: {} },
+        dirty: preservedDirty,
       };
     }
 
@@ -243,6 +253,27 @@ function deskReducer(state, action) {
       };
     }
 
+    case ActionTypes.SET_DEMAND_METHOD: {
+      return {
+        ...state,
+        state: { ...state.state, demandMethod: action.payload },
+      };
+    }
+
+    case ActionTypes.SET_SELECTED_WAREHOUSE: {
+      return {
+        ...state,
+        state: { ...state.state, selectedWarehouse: action.payload },
+      };
+    }
+
+    case ActionTypes.SET_SELECTED_PRODUCT: {
+      return {
+        ...state,
+        state: { ...state.state, selectedProduct: action.payload },
+      };
+    }
+
     default:
       return state;
   }
@@ -328,9 +359,11 @@ export function DeskProvider({ children }) {
 
       if (!response.ok || !reply.ok) {
         if (reply.state && reply.state.revision !== state.state.revision) {
-          // Conflict - accept server state
+          // Conflict - accept server state but preserve dirty inputs
+          const preservedDirty = state.dirty;
           dispatch({ type: ActionTypes.SET_STATE, payload: { scenario: state.scenario, state: reply.state } });
-          dispatch({ type: ActionTypes.SET_FEEDBACK, payload: `${reply.error || 'Conflict'} Latest state loaded.` });
+          dispatch({ type: ActionTypes.SET_DIRTY, payload: preservedDirty });
+          dispatch({ type: ActionTypes.SET_FEEDBACK, payload: `${reply.error || 'Conflict'} Latest state loaded. Your pending changes preserved.` });
         } else {
           dispatch({ type: ActionTypes.SET_FEEDBACK, payload: reply.error || 'Save failed. Retry the action.' });
         }
@@ -349,16 +382,28 @@ export function DeskProvider({ children }) {
     }
   }
 
-  // Action creators
+  // Specific action creators using API layer
   const actions = {
     toggleSupplier: () => performAction({ type: 'toggle' }),
+
     applyInputs: (budget, priority, etas) => performAction({ type: 'inputs', budget, priority, etas }),
+
     recordDispatch: (quote, location, units) => performAction({ type: 'manual', quote, location, units }),
+
     approvePlan: (planId, policy) => performAction({ type: 'approve', planId, policy, revision: state.state.revision }),
+
     rejectPlan: (planId, policy) => performAction({ type: 'reject', planId, policy, revision: state.state.revision }),
+
     advanceTask: (taskId, next) => performAction({ type: 'task', taskId, next }),
+
     resetDemo: () => performAction({ type: 'reset' }),
+
     refresh: () => fetchState(),
+
+    // Outlook actions
+    setDemandMethod: (method) => dispatch({ type: ActionTypes.SET_DEMAND_METHOD, payload: method }),
+    setSelectedWarehouse: (warehouse) => dispatch({ type: ActionTypes.SET_SELECTED_WAREHOUSE, payload: warehouse }),
+    setSelectedProduct: (product) => dispatch({ type: ActionTypes.SET_SELECTED_PRODUCT, payload: product }),
   };
 
   // Initialize on mount
