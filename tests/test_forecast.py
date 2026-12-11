@@ -1,10 +1,14 @@
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal, ROUND_CEILING
+import json
+import re
 from hashlib import sha256
 from pathlib import Path
 from unittest import TestCase
 
 from forecast import evaluate, feature_row, historical_series, metrics, train_workflow
+from forecast_ui import render_explorer
 from projection import compare_projections, project
 from sheets import InputError, Sale, read_network, read_scenario
 
@@ -69,6 +73,43 @@ class ForecastTests(TestCase):
     def test_missing_observation_is_not_treated_as_zero(self):
         with self.assertRaisesRegex(InputError,'complete dates'):
             historical_series(self.network.history[1:],self.scenario.start,self.keys)
+
+    def test_duplicate_observation_is_rejected(self):
+        with self.assertRaisesRegex(InputError,'Duplicate historical observation'):
+            historical_series([*self.network.history,self.network.history[0]],self.scenario.start,self.keys)
+
+    def test_exported_holdouts_recompute_scores_and_show_all_methods(self):
+        e=self.evidence
+        records=e['holdout_predictions']
+        self.assertEqual(len(records),756)
+        self.assertEqual(len({(r['warehouse'],r['product'],r['date']) for r in records}),756)
+        for method,scores in e['aggregate'].items():
+            self.assertEqual(metrics((r['actual_units'],r['predictions'][method]) for r in records),scores)
+            self.assertEqual(len(e['candidate_forecasts'][method]),36)
+            self.assertTrue(all(len(data)==7 for data in e['candidate_forecasts'][method].values()))
+        self.assertEqual(e['candidate_forecasts'][e['selected']],e['predictions'])
+        for fold in e['folds']:
+            for inner in fold['training']['adaptive']['inner_windows']:
+                self.assertLess(inner['train_end'],inner['evaluation_start'])
+                self.assertLessEqual(inner['evaluation_end'],fold['training']['train_end'])
+
+    def test_demand_increase_and_explorer_data_match_projection(self):
+        changed=replace(self.scenario,increases={'P08':Decimal(20)})
+        result=project(self.network,changed,self.demand)
+        line=next(b for b in result.balances if (b.warehouse,b.product)==('W1','P08'))
+        for r in line.rows:
+            raw=Decimal(str(self.demand.predictions[('W1','P08')][r.date]))
+            expected=int((raw*Decimal('1.2')).quantize(Decimal('0.000000001')).to_integral_value(rounding=ROUND_CEILING))
+            self.assertEqual(r.demand,expected)
+        html=render_explorer(self.evidence,self.network,result)
+        payload=json.loads(re.search(r'<script type="application/json" id="fx-data">(.*?)</script>',html,re.S).group(1))
+        self.assertEqual(len(payload['lines']),36)
+        self.assertEqual(payload['selected'],self.evidence['selected'])
+        item=next(x for x in payload['lines'] if (x['warehouse'],x['product'])==('W1','P08'))
+        self.assertEqual(len(item['history']),90)
+        self.assertEqual([r['demand'] for r in item['rows']],[r.demand for r in line.rows])
+        self.assertEqual([r['closing'] for r in item['rows']],[r.closing for r in line.rows])
+        self.assertIn('Forecast starts',html)
 
     def test_selected_forecast_changes_stockout_projection_and_preserves_receipts(self):
         historical = project(self.network,self.scenario)

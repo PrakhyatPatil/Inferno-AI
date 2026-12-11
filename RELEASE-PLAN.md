@@ -13,8 +13,8 @@ actions and disruption scenarios are simulations.
 | 02A | Local ML and corrected grocery projection | Train regression from demand.csv locally; chronological expanding seven-day holdouts, genuine MAE/WAPE against both baselines, selected model used in grocery projection; lead-time/receipt fixes, test stockout impact, reproducible model/evidence. Preserve USB-C fixture. |
 | 03 | Manager screen | Wire existing solver; clearly separate the simulated USB-C order desk from grocery demand forecast; expose measured model evidence, predicted demand and estimated receipt status; local explanation agent only. |
 | 04 | Approval and simulated tasks | Local durable transaction, resource checks, idempotent approval; label every staff action simulated, no external booking/contact. |
-| 05 | Release verification | All 23 existing JS tests plus Python forecasting/projection tests; reproduce training/evaluation and generate report on offline laptop; test both grocery and cable workflows, mobile/keyboard, documented commands and exact Git revision. |
-| 06 | Forecast presentation and evidence polish | Mandatory forecast integration is already complete at 02A; add clear historical vs predicted view and evidence, improve only if warranted by honest validation, no invented accuracy/uncertainty. |
+| 05 | Mandatory local ML release gate | Completed: reproducible trained models and raw chronological evaluation evidence, integrated grocery shortage projection, interactive offline forecast explorer, 23 existing JS tests and 15 Python tests, legacy CLI and HTTP smoke checks. |
+| 06 | Presentation and evidence polish | Forecast integration and historical vs predicted explorer are complete at 05; remaining work is optional polish and broader release walkthrough, with no invented accuracy/uncertainty. |
 | 07 | Rehearsal and submission | Demo trained model and corrected grocery stockout projection, then separate USB-C recovery and simulated staff handoff; freeze genuine passing revision. Cut optional visual polish before any mandatory ML work. |
 
 ## Evaluation protocol

@@ -2,6 +2,7 @@ from datetime import timedelta
 from html import escape
 
 from stock_report import catalogue, shortage_overview, warehouse_index
+from forecast_ui import render_explorer, STYLE as EXPLORER_STYLE
 
 
 def cover_text(balance):
@@ -111,7 +112,7 @@ def forecast_section(evidence, network):
                 f"{scores['wape']:.3f}%" if scores['wape'] is not None else 'Undefined', scores['samples'])
     metrics = table(('Method', 'MAE (units)', 'WAPE', 'Held-out observations'),
                     [(method, *format_metrics(scores)) for method, scores in evidence['aggregate'].items()])
-    folds = table(('Training start', 'Training end', 'Evaluation start', 'Evaluation end', 'Training records', 'Training examples', 'Held-out observations'),
+    folds = table(('Training start', 'Training end', 'Evaluation start', 'Evaluation end', 'Training records', 'Ridge training examples', 'Held-out observations'),
                   [(f['training']['train_start'], f['training']['train_end'], f['evaluation_start'], f['evaluation_end'],
                     f['training']['training_records'], f['training']['training_examples'], f['metrics'][evidence['selected']]['samples']) for f in evidence['folds']])
     series = table(('Warehouse/product', 'Method', 'MAE (units)', 'WAPE', 'Held-out observations'),
@@ -126,7 +127,7 @@ def forecast_section(evidence, network):
     model = evidence['final_model']
     caution = '<p>Horizon exceeds the validated seven days; later predictions are unvalidated extrapolations.</p>' if evidence['scenario']['horizon'] > evidence['validated_horizon_days'] else ''
     return f"""<p><strong>Selected local method: {escape(evidence['selected'])}</strong> · {evidence['historical_records']} historical observations · {evidence['history_days']} days · {evidence['series_count']} warehouse-product series.</p>
-<p>Trained final regression locally on {model['train_start']} to {model['train_end']} ({model['training_examples']} direct forecast training examples). Predicted dates: {evidence['forecast_start']} to {evidence['forecast_end']}. No external AI/ML APIs.</p>
+<p>Both regression models were fitted locally on {model['train_start']} to {model['train_end']}. The pooled ridge fit used {model['training_examples']} derived training examples; the adaptive seasonal fit learns per-series levels and weekday effects with chronologically tuned shrinkage. Predicted dates: {evidence['forecast_start']} to {evidence['forecast_end']}. No external AI/ML APIs.</p>
 <p>{escape(evidence['protocol'])} Scores use unrounded predictions. The warehouse simulation rounds adjusted demand up to whole units; even a small positive fractional prediction can increase the planned quantity by one. WAPE is undefined for a zero actual denominator.</p>{caution}
 <h3>Held-out model comparison</h3>{metrics}<h3>Chronological evaluation windows</h3>{folds}
 <details><summary>Per-series held-out results</summary>{series}</details>
@@ -147,7 +148,7 @@ def write_report(path, network, scenario, projection, evidence=None):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} | Disruption Planner</title>
-<style>{STYLE}</style>
+<style>{STYLE}{EXPLORER_STYLE}</style>
 <main>
 <header>
 <p><strong>SIMULATED GROCERY WAREHOUSE SCENARIO</strong> · Separate from the USB-C pickup desk. No actual staff actions, purchasing or deliveries.</p>
@@ -157,7 +158,8 @@ def write_report(path, network, scenario, projection, evidence=None):
 Regular lead time {supplier.lead_days} days. Demand adjustments: {escape(adjustments or 'none')}.</p>
 <p><strong>{flagged} projected stock lines at risk · {missed} predicted unfilled units</strong></p>
 </header>
-<nav aria-label="Report sections"><a href="#forecast">Local model evidence</a><a href="#stock">Stock</a><a href="#orders">Orders</a><a href="#days">Day by day</a><a href="../index.html">Separate USB-C pickup desk</a></nav>
+<nav aria-label="Report sections"><a href="#explorer">Forecast explorer</a><a href="#forecast">Local model evidence</a><a href="#stock">Stock</a><a href="#orders">Orders</a><a href="#days">Day by day</a><a href="../index.html">Separate USB-C pickup desk</a></nav>
+{render_explorer(evidence, network, projection)}
 <section id="forecast"><h2>Local demand forecast and validation</h2>{forecast_section(evidence, network)}</section>
 <section id="stock"><h2>Stock by warehouse</h2><h3>Shortages</h3>{shortage_overview(network, projection.balances, table)}<h3>All stock lines</h3><p>{warehouse_index(network, projection.balances)}</p>
 <p>Opening cover uses opening stock and mean projected demand. Estimated daily receipts are available before predicted demand. Arrival dates are planning estimates, not confirmations.</p>

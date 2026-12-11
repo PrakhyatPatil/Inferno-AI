@@ -177,6 +177,7 @@ def metrics(pairs):
 
 def evaluate(dates, series):
     folds, all_pairs = [], {method: [] for method in METHODS}
+    holdouts = []
     per_series = {key: {method: [] for method in METHODS} for key in series}
     for origin in range(len(dates) - FOLDS * HORIZON, len(dates), HORIZON):
         train_dates = dates[:origin]
@@ -185,11 +186,15 @@ def evaluate(dates, series):
         pairs = {method: [] for method in METHODS}
         for key, units in series.items():
             for index in range(origin, origin + HORIZON):
+                observation = {'warehouse': key[0], 'product': key[1], 'date': dates[index].isoformat(),
+                               'origin': dates[origin].isoformat(), 'actual_units': units[index], 'predictions': {}}
                 for method in METHODS:
                     prediction = predict(method, model, train_dates, train_series[key], dates[index], key)
+                    observation['predictions'][method] = prediction
                     pair = units[index], prediction
                     pairs[method].append(pair)
                     per_series[key][method].append(pair)
+                holdouts.append(observation)
         for method in METHODS:
             all_pairs[method].extend(pairs[method])
         folds.append({'training': model, 'evaluation_start': dates[origin].isoformat(),
@@ -198,7 +203,7 @@ def evaluate(dates, series):
     aggregate = {method: metrics(all_pairs[method]) for method in METHODS}
     selected = min(METHODS, key=lambda method: (aggregate[method]['mae'], METHODS.index(method)))
     return {'protocol': 'Three expanding-origin seven-day holdouts; adaptive settings selected only by nested chronological windows within each outer training prefix. Previous outer dates are reused for retrospective comparison, not a fresh independent test.',
-            'folds': folds, 'aggregate': aggregate, 'selected': selected,
+            'folds': folds, 'aggregate': aggregate, 'selected': selected, 'holdout_predictions': holdouts,
             'per_series': {f'{key[0]}/{key[1]}': {method: metrics(values[method]) for method in METHODS}
                            for key, values in per_series.items()}}
 
@@ -239,4 +244,8 @@ def train_workflow(network, scenario):
                                for key, values in demand.predictions.items()}
     evidence['observations'] = {f'{key[0]}/{key[1]}': [{'date': when.isoformat(), 'actual_units': units[i]} for i, when in enumerate(dates)]
                                 for key, units in series.items()}
+    evidence['candidate_forecasts'] = {
+        method: {f'{key[0]}/{key[1]}': [{'date': when.isoformat(), 'predicted_units': predict(method, final_model, dates, units, when, key)}
+                                       for when in demand.predictions[key]] for key, units in series.items()}
+        for method in METHODS}
     return demand, evidence

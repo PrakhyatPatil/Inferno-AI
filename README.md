@@ -361,3 +361,44 @@ Run `node --test` and `python -m unittest discover -s tests -p 'test_*.py'`.
 The temporary-database integration tests exercise the real HTTP API,
 solver, SQLite restart, duplicate requests, racing approvals, forced
 database failure, stale inputs, manual reservations and receipt transitions.
+
+## Phase 05: local ML release gate and interactive warehouse outlook
+
+The mandatory ML implementation from Phase 02A is now exposed in the
+warehouse outlook. From the main desk, choose Warehouse outlook, or open
+`http://127.0.0.1:8000/outlook.html` after generating the report. Select
+any of the 36 warehouse/product combinations, switch between 14, 30 and
+90 observed days, and compare all four forecast methods. The demand chart
+separates observations from the seven forecast dates; the inventory chart
+and daily table show opening stock, estimated receipts, planned demand,
+served, unfilled and closing units. Changing the comparison method does not
+change the operational projection, which uses the selected model. All assets
+are local; the report works offline and does not send staff instructions.
+
+The committed evidence includes all 756 holdout rows with actual quantities
+and individual predictions, all four candidate forecasts for each series,
+chronological fold and nested tuning dates, model parameters, and the
+selected forecast. The benchmark is retrospective; the model family was
+developed after earlier evaluation on these same dates, so independent
+validation is still future work. No external AI/ML calls or pretrained
+models are used.
+
+Reproduce from the repository root (Python 3 and Node.js 20+):
+
+```powershell
+python plan.py --evidence artifacts/forecast-evidence.json
+python plan.py
+python -m unittest discover -s tests -p 'test_*.py' -v
+node --test
+python tests/http_smoke.py
+python desk_server.py
+```
+
+Phase 05 verification: two training runs produced identical evidence; all
+23 existing Node tests and 15 Python tests passed, and nine HTTP asset
+checks returned 200. Chrome verified warehouse, product, history and method
+selectors, including Rau/P07's estimated 100-unit receipt and Rau/P08's
+10 predicted unfilled units. The full S3 projection estimates 42 unfilled
+units across two stock lines instead of 46 with historical averages using
+the identical corrected receipt schedule. This is a scenario prediction,
+not demonstrated real-world shortage reduction.
