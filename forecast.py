@@ -3,18 +3,19 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal, ROUND_CEILING
 from math import fsum
-from statistics import mean
+from statistics import mean, median, variance
 
 from sheets import InputError
 
 
-METHODS = ('historical-average', 'seasonal-naive', 'ridge-regression')
+METHODS = ('historical-average', 'seasonal-naive', 'ridge-regression', 'adaptive-seasonal-regression')
 FEATURES = ('intercept', 'weekday_mean_minus_mean', 'last_same_weekday_minus_weekday_mean',
             'recent_7_mean_minus_mean', 'last_observation_minus_mean')
 HORIZON = 7
 FOLDS = 3
 MIN_HISTORY = 28
 RIDGE_PENALTY = 32.0  # fixed before holdout evaluation; no test-set tuning
+ADAPTIVE_CONFIGS = tuple((center, strength) for center in ('mean', 'median') for strength in (0.25, 1.0, 4.0))
 
 
 def historical_series(records, cutoff, keys):
@@ -100,7 +101,61 @@ def fit(dates, series):
             'training_records': len(dates) * len(series)}
 
 
-def predict(method, model, dates, units, target):
+def fit_seasonal_series(dates, units, center, penalty):
+    """Fit seven weekday effects, regularized toward the series level.
+
+    Estimate the signal/noise ratio from repeated weekday observations only.
+    A median center makes the model robust to occasional demand spikes.
+    """
+    groups = [[v for d, v in zip(dates, units) if d.weekday() == weekday] for weekday in range(7)]
+    means = [mean(g) for g in groups]
+    noise = fsum((v - avg) ** 2 for g, avg in zip(groups, means) for v in g) / (len(dates) - 7)
+    sampling_noise = noise * 7 / len(dates)
+    signal = max(0, variance(means) - sampling_noise)
+    weight = signal / (signal + penalty * sampling_noise) if signal else 0.0
+    statistic = median if center == 'median' else mean
+    level = statistic(units)
+    effects = [weight * (statistic(g) - level) for g in groups]
+    return {'level': level, 'weekday_effects': effects, 'seasonal_weight': weight,
+            'within_weekday_noise': noise, 'between_weekday_signal': signal}
+
+
+def fit_adaptive(dates, series):
+    """Nested chronological tuning; only dates inside the outer training prefix."""
+    # On short supported training prefixes use as many complete inner weeks as possible.
+    inner_count = min(FOLDS, (len(dates) - MIN_HISTORY) // HORIZON)
+    if inner_count < 1:
+        raise InputError('Insufficient history for nested forecast tuning')
+    origins = list(range(len(dates) - inner_count * HORIZON, len(dates), HORIZON))
+    scores = []
+    for center, penalty in ADAPTIVE_CONFIGS:
+        pairs = []
+        for origin in origins:
+            for units in series.values():
+                fitted = fit_seasonal_series(dates[:origin], units[:origin], center, penalty)
+                pairs.extend((units[i], max(0.0, fitted['level'] + fitted['weekday_effects'][dates[i].weekday()]))
+                             for i in range(origin, origin + HORIZON))
+        scores.append({'center': center, 'penalty': penalty, **metrics(pairs)})
+    best = min(scores, key=lambda row: row['mae'])
+    return {'center': best['center'], 'penalty': best['penalty'], 'inner_scores': scores,
+            'inner_windows': [{'train_start': dates[0].isoformat(), 'train_end': dates[o-1].isoformat(),
+                               'evaluation_start': dates[o].isoformat(), 'evaluation_end': dates[o+HORIZON-1].isoformat()} for o in origins],
+            'series_coefficients': {f'{key[0]}/{key[1]}': fit_seasonal_series(dates, units, best['center'], best['penalty'])
+                                    for key, units in series.items()}}
+
+
+def fit_models(dates, series):
+    model = fit(dates, series)
+    model['adaptive'] = fit_adaptive(dates, series)
+    return model
+
+
+def predict(method, model, dates, units, target, key=None):
+    if method == 'adaptive-seasonal-regression':
+        if not dates or dates[-1] >= target:
+            raise ValueError('Prediction must be after the last observed date')
+        coefficients = model['adaptive']['series_coefficients'][f'{key[0]}/{key[1]}']
+        return max(0.0, coefficients['level'] + coefficients['weekday_effects'][target.weekday()])
     average, seasonal, features = feature_row(dates, units, target)
     if method == 'historical-average':
         return float(average)
@@ -126,12 +181,12 @@ def evaluate(dates, series):
     for origin in range(len(dates) - FOLDS * HORIZON, len(dates), HORIZON):
         train_dates = dates[:origin]
         train_series = {key: units[:origin] for key, units in series.items()}
-        model = fit(train_dates, train_series)
+        model = fit_models(train_dates, train_series)
         pairs = {method: [] for method in METHODS}
         for key, units in series.items():
             for index in range(origin, origin + HORIZON):
                 for method in METHODS:
-                    prediction = predict(method, model, train_dates, train_series[key], dates[index])
+                    prediction = predict(method, model, train_dates, train_series[key], dates[index], key)
                     pair = units[index], prediction
                     pairs[method].append(pair)
                     per_series[key][method].append(pair)
@@ -142,7 +197,7 @@ def evaluate(dates, series):
                       'metrics': {method: metrics(pairs[method]) for method in METHODS}})
     aggregate = {method: metrics(all_pairs[method]) for method in METHODS}
     selected = min(METHODS, key=lambda method: (aggregate[method]['mae'], METHODS.index(method)))
-    return {'protocol': 'Three expanding-origin seven-day holdouts; no observed demand from each held-out week used in its forecast.',
+    return {'protocol': 'Three expanding-origin seven-day holdouts; adaptive settings selected only by nested chronological windows within each outer training prefix. Previous outer dates are reused for retrospective comparison, not a fresh independent test.',
             'folds': folds, 'aggregate': aggregate, 'selected': selected,
             'per_series': {f'{key[0]}/{key[1]}': {method: metrics(values[method]) for method in METHODS}
                            for key, values in per_series.items()}}
@@ -153,7 +208,7 @@ class ForecastDemand:
     def __init__(self, dates, series, model, method, scenario):
         self.dates = dates
         self.method = method
-        self.predictions = {key: {scenario.start + timedelta(days=i): predict(method, model, dates, units, scenario.start + timedelta(days=i))
+        self.predictions = {key: {scenario.start + timedelta(days=i): predict(method, model, dates, units, scenario.start + timedelta(days=i), key)
                                   for i in range(scenario.horizon)} for key, units in series.items()}
 
     def baseline(self, key):
@@ -171,7 +226,7 @@ def train_workflow(network, scenario):
     keys = [(warehouse, product) for warehouse in network.warehouses for product in network.products]
     dates, series = historical_series(network.history, scenario.start, keys)
     evidence = evaluate(dates, series)
-    final_model = fit(dates, series)
+    final_model = fit_models(dates, series)
     evidence.update({'features': list(FEATURES), 'ridge_penalty': RIDGE_PENALTY,
                      'historical_records': len(dates) * len(series), 'history_days': len(dates),
                      'series_count': len(series), 'final_model': final_model,
@@ -182,4 +237,6 @@ def train_workflow(network, scenario):
     evidence['predictions'] = {f'{key[0]}/{key[1]}': [{'date': when.isoformat(), 'predicted_units': value}
                                                     for when, value in values.items()]
                                for key, values in demand.predictions.items()}
+    evidence['observations'] = {f'{key[0]}/{key[1]}': [{'date': when.isoformat(), 'actual_units': units[i]} for i, when in enumerate(dates)]
+                                for key, units in series.items()}
     return demand, evidence

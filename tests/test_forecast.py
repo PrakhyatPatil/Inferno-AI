@@ -39,10 +39,12 @@ class ForecastTests(TestCase):
 
     def test_genuine_scores_and_wape_zero_denominator(self):
         e = self.evidence
-        self.assertEqual(e['selected'],'ridge-regression')
+        self.assertEqual(e['selected'],'adaptive-seasonal-regression')
+        self.assertEqual(e['selected'],min(e['aggregate'],key=lambda method: e['aggregate'][method]['mae']))
         for method, mae, wape in [('historical-average',1.13498419355,11.78151929596),
                                   ('seasonal-naive',1.27645502646,13.25003432651),
-                                  ('ridge-regression',0.94741928000,9.83453213897)]:
+                                  ('ridge-regression',0.94741928000,9.83453213897),
+                                  ('adaptive-seasonal-regression',0.85262367502,8.85052173985)]:
             self.assertEqual(e['aggregate'][method]['samples'],756)
             self.assertAlmostEqual(e['aggregate'][method]['mae'],mae,places=8)
             self.assertAlmostEqual(e['aggregate'][method]['wape'],wape,places=8)
@@ -72,15 +74,15 @@ class ForecastTests(TestCase):
         historical = project(self.network,self.scenario)
         predicted = project(self.network,self.scenario,self.demand)
         comparison = compare_projections(historical,predicted)
-        self.assertEqual(predicted.demand_method,'ridge-regression')
+        self.assertEqual(predicted.demand_method,self.evidence['selected'])
         self.assertEqual(comparison['historical_average']['missed_units'],46)
-        self.assertEqual(comparison['selected_forecast']['missed_units'],58)
+        self.assertEqual(comparison['selected_forecast']['missed_units'],42)
         self.assertEqual(comparison['historical_average']['flagged_stock_lines'],2)
-        self.assertEqual(comparison['selected_forecast']['flagged_stock_lines'],3)
+        self.assertEqual(comparison['selected_forecast']['flagged_stock_lines'],2)
         self.assertEqual(comparison['selected_forecast']['arriving_units'],215)
         p08 = next(r for r in comparison['stock_lines'] if (r['warehouse'],r['product'])==('W1','P08'))
         self.assertEqual(p08['baseline_demand'],[12]*7)
-        self.assertEqual(p08['forecast_demand'],[6,6,6,6,29,25,6])
+        self.assertEqual(p08['forecast_demand'],[5,5,5,5,30,25,5])
         self.assertTrue(all(len(rows)==7 for rows in self.evidence['predictions'].values()))
         for balance in predicted.balances:
             for row in balance.rows:
