@@ -402,3 +402,42 @@ selectors, including Rau/P07's estimated 100-unit receipt and Rau/P08's
 units across two stock lines instead of 46 with historical averages using
 the identical corrected receipt schedule. This is a scenario prediction,
 not demonstrated real-world shortage reduction.
+
+## Phase 06: release and demo inspection
+
+Read [RELEASE-NOTES.md](RELEASE-NOTES.md) for the exact tested revision,
+concrete checks, timings, visual observations, limitations and recovery steps.
+[PRESENTATION.md](PRESENTATION.md) contains the seven-slide presentation
+content, answers to judging questions, and 120-second live demo cue card.
+
+```powershell
+python plan.py
+node --test
+python -m unittest discover -s tests -p 'test_*.py' -v
+python tests/http_smoke.py
+python tests/release_check.py
+$db = Join-Path $env:TEMP ("synapse-release-" + [guid]::NewGuid() + ".sqlite3")
+python desk_server.py --port 8002 --db $db
+```
+
+The executable release check uses its own temporary SQLite database and
+actual HTTP/Node server workflow, so it cannot reset the presenter database.
+If the ordinary browser shows "Durable desk unavailable", do not serve the
+HTML with `python -m http.server`; use `desk_server.py` on an unused port and
+leave the terminal running. To restart the disposable demo, reuse its database
+path. Use **Reset full demo** to restore the fixture; **Reset supplier status**
+only restores schedule. No external AI APIs, CDNs or package install needed.
+
+Sources actually used: organizer [PS03 starter](https://github.com/AiNexus-Club/Synapse_kit3),
+its PS.md/START-HERE.md and supplied CSV/JSON fixtures, the supplied product
+and design handbook and updated ML-category requirements. The implemented
+techniques are deadline-ordered whole-pickup simulation, exhaustive feasible
+integer allocation with deterministic ranking, regularized least squares
+(ridge normal equations solved locally), series-level seasonal-effect
+shrinkage, expanding-origin seven-day validation and MAE/WAPE. These are
+implemented in this repository using native JS, Python standard library and
+SQLite; not claims of using scikit-learn or a hosted LLM. WCAG relative-
+luminance contrast ratio was computed from actual CSS values; physical
+screen-reader review is not certified. Independent retailer validation,
+uncertainty estimates, large-instance optimization and real integration are
+future scope. Submission method/deadline require organizer/team confirmation.
