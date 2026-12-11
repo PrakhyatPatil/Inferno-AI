@@ -1,5 +1,19 @@
 # Save the Orders
 
+## Redesigned Inferno workspace
+
+The default frontend now uses React, TypeScript, and Motion, with dedicated
+Overview, Recovery planner, Pickup commitments, Team tasks, Stock & transfers,
+Demand outlook, and Decision history pages. It includes collapsible navigation,
+interactive charts and responsive layouts in a porcelain, ink, and blue light
+theme. Teal and amber distinguish chart and status data. The backend and business
+rules are unchanged.
+
+Run `python desk_server.py` and open http://127.0.0.1:8000. The production
+frontend is already built into `index.html`; see [frontend/README.md](frontend/README.md)
+for frontend development, rebuilding, and browser verification. Older release
+notes below describe the preceding interface.
+
 The pickup desk is for a retailer with orders promised to customers at two shops. **Switch workspace** opens Purchasing, Shop staff, or Warehouse in the same demo session.
 
 Start the desk with Python 3.10+ and Node.js 20+. For the mandatory ML-category

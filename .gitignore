@@ -1,5 +1,10 @@
 __pycache__/
 out/
-
 vercel-dist/
 .vercel/
+node_modules/
+dist/
+frontend/src/generated/
+test-results/
+playwright-report/
+frontend/.browser-stop
