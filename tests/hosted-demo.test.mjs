@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createDemoTransport } from '../hosted-demo.mjs';
+import { planScenario } from '../desk_state.mjs';
+const fixture=JSON.parse(readFileSync(new URL('../data/pickups.json',import.meta.url)));
+const memory=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
+test('hosted demo retains revision and exact plans per tab, supports refresh, duplicates and reset',async()=>{
+ const storage=memory(); let api=createDemoTransport(storage,fixture);
+ const read=async()=> (await (await api('./api/state')).json()).state;
+ const act=async(action)=> api('./api/action',{method:'POST',body:JSON.stringify(action)});
+ const s0=await read(); assert.equal(s0.revision,0); assert.equal(planScenario(s0.scenario,s0).baseline.coveredCount,6);
+ await act({type:'toggle',revision:s0.revision}); const s1=await read(); assert.equal(planScenario(s1.scenario,s1).baseline.coveredCount,3);
+ const inputs=await act({type:'inputs',revision:s1.revision,budget:400,priority:'PU-218',etas:{'Q-17':'2027-03-26T10:00','Q-22':'2027-03-26T10:00'}}); assert.equal(inputs.status,200);
+ const s2=await read();const plans=planScenario(s2.scenario,s2);assert.equal(plans.cheapest.spend,320);assert.equal(plans.protected.spend,400);
+ const proposal={type:'approve',revision:s2.revision,policy:'protect',planId:plans.protected.id}; const first=await act(proposal);assert.equal(first.status,200); const saved=await read(); assert.equal(saved.tasks.length,5);assert.equal(saved.dispatches.length,2);
+ api=createDemoTransport(storage,fixture);assert.deepEqual(await read(),saved);assert.equal((await act(proposal)).status,200);assert.deepEqual(await read(),saved);
+ const secondTab=createDemoTransport(memory(),fixture);assert.equal((await (await secondTab('./api/state')).json()).state.revision,0);
+ await act({type:'reset',revision:saved.revision});assert.equal((await read()).decisions.length,0);
+});
