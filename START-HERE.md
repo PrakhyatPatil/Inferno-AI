@@ -13,15 +13,16 @@ python desk_server.py
 Open [the pickup desk](http://127.0.0.1:8000/). If port 8000 is in use,
 run `python desk_server.py --port 8001` and open port 8001.
 
-1. In **Purchasing**, check that all six pickups are covered. Choose **Record supplier cancellation**. The timeline puts the first shortage at Rau on 26 March at 12:00.
-2. Set the budget to ₹400, apply inputs, select **Protect PU-218**, and review. Approve the ₹400 plan.
-3. Open **Warehouse tasks** and mark the 12-unit Q-17 transfer dispatched. In **Purchasing tasks** mark the 4-unit Q-22 backup booking booked. Use **Shop staff** to mark the two Rau receipts received or record the Vijay Nagar customer-call task. All actions are simulated.
+1. On **Overview**, check that all six pickups are covered. Choose **Simulate disruption**. The first affected promise is PU-216 at Rau on 26 March at 12:00 IST.
+2. Open **Recovery planner**. Set the total budget to ₹400, choose PU-218 as the pickup to protect, and choose **Apply & calculate**. Select the **Protect PU-218** card, review, and approve the ₹400 plan.
+3. Open **Team tasks**. Mark the 12-unit Q-17 transfer dispatched and the 4-unit Q-22 backup purchase booked. The receiving actions then unlock. Mark the two Rau receipts received and record the Vijay Nagar customer-call task. All actions are simulated.
+4. Explore **Pickup commitments**, **Stock & transfers**, and **Decision history**.
+   **Demand outlook** shows the separate grocery forecasting dataset.
 
-**Reset supplier status** restores the supplier schedule and keeps the ledger.
-Refresh or restart reloads the same durable state. **Reset full demo…** with
-confirmation clears decisions, tasks and receipts and restores the original
-scenario.
+Open **Demo controls** in the page footer to restore the supplier schedule while
+keeping the ledger, or choose **Reset full demo** and confirm to clear decisions,
+tasks, and receipts. Refresh and server restart retain the saved state.
 
-Change budget, priority and quote arrivals in Purchasing. Preserve the
+Change budget, priority and quote arrivals in Recovery planner. Preserve the
 organizer fixture. See [README.md](README.md) for the data rules and
 [IDEAS.md](IDEAS.md) for possible directions.

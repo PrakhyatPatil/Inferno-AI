@@ -1,2 +1,8 @@
 __pycache__/
 out/
+node_modules/
+dist/
+frontend/src/generated/
+test-results/
+playwright-report/
+frontend/.browser-stop
