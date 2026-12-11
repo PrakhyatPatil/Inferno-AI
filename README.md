@@ -2,13 +2,13 @@
 
 The pickup desk is for a retailer with orders promised to customers at two shops. **Switch workspace** opens Purchasing, Shop staff, or Warehouse in the same demo session.
 
-Start the desk with Python 3.10 or newer. For the mandatory ML-category
+Start the desk with Python 3.10+ and Node.js 20+. For the mandatory ML-category
 release, train locally and generate the grocery report before starting the
-static server:
+durable loopback server:
 
 ```sh
 python plan.py
-python -m http.server 8000 --bind 127.0.0.1
+python desk_server.py
 ```
 
 Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). See [PS.md](PS.md) for the challenge and [START-HERE.md](START-HERE.md) for a short demo.
@@ -26,11 +26,15 @@ python plan.py
 
 The Node tests use the actual domain functions and the desk's event handlers
 with a small DOM test double. They do not establish visual browser correctness.
-The static smoke test starts a temporary loopback server and checks the five
+The static smoke test starts a temporary loopback server and checks the
 entry assets. For the interactive browser launch, use the server command above
-and follow `START-HERE.md`. If port 8000 is occupied, use port 8001 instead.
+ and follow `START-HERE.md`. If port 8000 is occupied, use
+ `python desk_server.py --port 8001` and open that port.
 
 Expected baseline, with the original JSON unchanged:
+
+These baseline observations are historical. The Phase 04 server now retains
+state across refresh; use the explicit full demo reset for a fresh scenario.
 
 | State | Covered pickups | First missed promise |
 | --- | ---: | --- |
@@ -227,6 +231,12 @@ regularized normal equations using the standard library. Three expanding
 Scores use real held-out rows, unrounded predictions and nonnegative outputs.
 WAPE is aggregate absolute error divided by aggregate absolute actual units;
 if the denominator is zero, WAPE is undefined. Selection is by aggregate MAE.
+The additional adaptive seasonal regression fits a series level and seven
+weekday effects, shrinking those effects according to observed signal and
+noise. Its mean/median center and shrinkage strength are chosen by nested
+chronological validation inside each outer training window. The outer
+holdout comparison is retrospective, using the same dates as the earlier
+ridge comparison.
 
 | Actual training data through | Actual evaluation period | Train rows | Test rows |
 | --- | --- | ---: | ---: |
@@ -238,10 +248,11 @@ if the denominator is zero, WAPE is undefined. Selection is by aggregate MAE.
 | --- | ---: | ---: | ---: |
 | Historical average | 1.135 | 11.782% | 756 |
 | Seasonal naive | 1.276 | 13.250% | 756 |
-| **Local ridge regression (selected)** | **0.947** | **9.835%** | **756** |
+| Local ridge regression | 0.947 | 9.835% | 756 |
+| **Adaptive seasonal regression (selected)** | **0.853** | **8.851%** | **756** |
 
-The final model refits on all 3,240 pre-scenario records (14,112 derived
-training examples) and forecasts 2027-03-23 through 2027-03-29. The evidence
+The models refit on all 3,240 pre-scenario records (14,112 derived
+ridge training examples) and forecast 2027-03-23 through 2027-03-29. The evidence
 includes per-series metrics, all fold dates, coefficients, exact scores and
 predictions. The committed [reference evidence](artifacts/forecast-evidence.json)
 can be regenerated with `python plan.py --evidence artifacts/forecast-evidence.json`.
@@ -261,12 +272,11 @@ MP-482/486/489 without explicit ETAs correctly arrive after the horizon.
 | Corrected receipt schedule | Projected shortage lines | Predicted unfilled units | Estimated arrivals |
 | --- | ---: | ---: | ---: |
 | Historical average | 2 | 46 | 215 |
-| Selected local regression | 3 | 58 | 215 |
+| Selected local regression | 2 | 42 | 215 |
 
-The forecast changes P08 from a flat 12 units/day to 6, 6, 6, 6, 29, 25, 6
-whole-unit demand across the simulated week. It also flags an extra potential
-shortage at Sanwer P10. This is **not** a claim of more actual losses or of
-improved actual stockouts. Both comparisons use the same corrected receipts,
+The forecast changes P08 from a flat 12 units/day to 5, 5, 5, 5, 30, 25, 5
+whole-unit demand across the simulated week. These are projected shortage
+outcomes under the same corrected receipts,
 and the inherited conservative ceiling rounds adjusted demand up to integer
 units. Even small positive fractional forecasts can increase planned demand
 by one. The model's held-out MAE measures continuous predictions, not these
@@ -290,3 +300,64 @@ Live Chrome showed the simulated USB-C banner, separate forecast link, real
 held-out metrics, corrected 14-day lead time and 58 projected unfilled units.
 Following the link back to the cable desk and cancelling its supplier still
 showed 3/6 at risk, first PU-216 short six; resetting restored normal supply.
+
+## Phase 03: manager decision screen
+
+Purchasing now calls the tested `computeRecovery` interface through
+`manager.mjs`. Cancel the supplier, set the recovery budget to ₹400 and
+apply the inputs. Automatic priority selects the first order missed by
+the lowest-cost plan. The two computed choices are ₹320 for 5/6 pickups
+(34/44 units, PU-218 at risk) and ₹400 for 5/6 (36/44 units, PU-219 at
+risk). The manager can choose another named priority and edit both quote
+ETAs. At ₹720 the two policies converge on 6/6. Edits do not change
+the applied scenario until Apply; invalid edits keep the previous result
+and disable review. The order ledger follows the selected radio card.
+
+Review shows exact quote allocations, additional and total spend, estimated
+arrival times and unresolved pickups. Preview performs no reservation.
+Approval is a separate action in Phase 04. The existing manual dispatch and shop
+queue continue to use actual simulated dispatches. The baseline timeline
+explicitly describes outcomes before the proposed recovery.
+
+Three local assistant questions use the same computed evidence and link to
+the relevant order or quote. No external AI/ML calls occur. The warehouse
+outlook link opens the separate generated grocery report, or shows local
+report-generation instructions when absent. The simulation labels apply to
+all workspaces.
+
+Verified: all 23 Node tests (including the expanded desk event regression)
+and eight HTTP asset checks passed. Live Chrome verified normal and outage
+states, both ₹400 choices, ₹720 full recovery, disabled review while editing,
+the three evidence answers, keyboard arrow/space selection and protected
+plan review. At a 1366×768 viewport the comparison was legible and review
+reachable; at 390×844 the cards and order ledger reflowed with no horizontal
+page overflow. Switching Warehouse/Shop/Purchasing showed no dispatched
+stock from previewing. No changes to the organizer fixture or solver.
+
+## Phase 04: durable simulated approval
+
+Use `python desk_server.py` (Node.js 20+ required). The server binds only
+127.0.0.1, serves an explicit static asset list and stores the SQLite database
+in the parent of this project directory (outside the HTTP document root).
+Use `--db <path outside project>` to select an independent demo database.
+Refresh and restart retain the current scenario and all decisions.
+
+Preview does not reserve resources. Approval/rejection sends the current
+revision, policy and plan ID to the API. Within a SQLite write transaction
+the server invokes the same JS solver against its authoritative scenario
+and receipt ledger. Client-provided quantities or prices cannot change the
+approved result. Duplicate decisions return the original decision, stale
+or competing proposals return conflict, and failures roll back.
+
+The ₹400 protected PU-218 plan reserves Q-17 12 units and Q-22 4 units for
+Rau, creates separate sourcing and receiving tasks linked by receipt ID,
+and creates one Vijay Nagar call task for PU-219. The status of each
+receipt advances without adding another receipt. A manual dispatch uses
+the same durable ledger. Rejected decisions reserve nothing. All tasks
+are simulated local instructions. Use **Reset supplier status** to restore
+the schedule or **Reset full demo…** to clear the full ledger explicitly.
+
+Run `node --test` and `python -m unittest discover -s tests -p 'test_*.py'`.
+The temporary-database integration tests exercise the real HTTP API,
+solver, SQLite restart, duplicate requests, racing approvals, forced
+database failure, stale inputs, manual reservations and receipt transitions.
