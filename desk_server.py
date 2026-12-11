@@ -12,7 +12,13 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_DB = ROOT.parent / "synapse-desk.sqlite3"
 STATIC = {"/", "/index.html", "/desk.css", "/desk.mjs", "/manager.mjs",
           "/desk_state.mjs", "/operations.mjs", "/recovery.mjs", "/outlook.html",
-          "/out/report.html", "/artifacts/forecast-evidence.json", "/data/pickups.json"}
+          "/out/report.html", "/artifacts/forecast-evidence.json", "/data/pickups.json",
+          "/src/index.html", "/src/main.jsx",
+          "/src/styles/tokens.css", "/src/styles/global.css", "/src/styles/layout.css",
+          "/src/context/DeskContext.jsx",
+          "/src/components/Toolbar.jsx", "/src/components/ContextBar.jsx",
+          "/src/components/SimulationBanner.jsx", "/src/components/Footer.jsx",
+          "/src/components/StatusBadge.jsx", "/src/components/Table.jsx"}
 
 
 class DeskStore:

@@ -1,0 +1,36 @@
+:root {
+  /* Color System — Semantic, Not Decorative */
+  --canvas: #EFF3F1;
+  --surface: #FFFFFF;
+  --ink: #143638;
+  --ink-muted: #48615F;
+  --line: #CBD8D4;
+  --action: #08635A;
+  --action-hover: #064E47;
+  --risk-fill: #FFF3DA;
+  --risk-line: #A66300;
+  --risk-text: #694100;
+  --ok-fill: #E8F4ED;
+  --ok-line: #1B6554;
+  --ok-text: #175747;
+  --pending-fill: #F0F5F3;
+  --pending-text: #3A5550;
+  --focus-ring: #136CC1;
+
+  /* Typography */
+  --font-sans: system-ui, "Segoe UI", sans-serif;
+  --font-mono: var(--font-sans);
+
+  /* Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+
+  /* Layout */
+  --max-width: 1180px;
+  --gutter: 24px;
+  --page-margin: 16px;
+}
