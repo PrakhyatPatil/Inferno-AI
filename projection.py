@@ -9,6 +9,7 @@ class Delivery:
     order: object
     day: int | None
     note: str
+    arrival_basis: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class Projection:
     balances: list
     deliveries: list
     history_days: int
+    demand_method: str = "historical-average"
 
 
 class DemandBook:
@@ -79,24 +81,24 @@ class DemandBook:
 
 def order_delivery(order, supplier, scenario):
     dispatch_day = (order.dispatch - scenario.start).days + 1
-    if order.status == "planned" and scenario.is_offline(order.supplier, dispatch_day):
-        return Delivery(order, None, "Dispatch held")
+    basis = "Provided ETA (estimated)" if order.eta else "Estimated from supplier lead time"
+    if order.status in {"planned", "scheduled"} and scenario.is_offline(order.supplier, dispatch_day):
+        return Delivery(order, None, "Dispatch held", basis)
     if order.eta:
         arrival_index = (order.eta - scenario.start).days + 1
     else:
         arrival_index = dispatch_day + supplier.lead_days
     if arrival_index < 1:
-        return Delivery(order, None, "Before start")
+        return Delivery(order, None, "Before start", basis)
     if arrival_index > scenario.horizon:
-        return Delivery(order, arrival_index, "After horizon")
-    return Delivery(order, arrival_index, "Due in window")
+        return Delivery(order, arrival_index, "After horizon", basis)
+    return Delivery(order, arrival_index, "Due in window", basis)
 
 
 def receipt_index(deliveries):
-    # receipts = {delivery.day: delivery.order.units for delivery in deliveries}
     receipts = defaultdict(int)
     for delivery in deliveries:
-        if delivery.note == "Due in window" and delivery.order.status != "in transit":
+        if delivery.note == "Due in window":
             order = delivery.order
             receipts[order.warehouse, order.product, delivery.day] += order.units
     return receipts
@@ -123,8 +125,8 @@ def run_balance(key, opening, demand, receipts, scenario):
     return Balance(warehouse, product, cover, rows)
 
 
-def project(network, scenario):
-    demand = DemandBook(network.history, scenario.start)
+def project(network, scenario, demand=None):
+    demand = demand if demand is not None else DemandBook(network.history, scenario.start)
     deliveries = [
         order_delivery(order, network.suppliers[order.supplier], scenario)
         for order in network.orders
@@ -136,5 +138,26 @@ def project(network, scenario):
             key = warehouse, product
             opening = network.opening.get(key, 0)
             balances.append(run_balance(key, opening, demand, receipts, scenario))
-    return Projection(balances, deliveries, len(demand.dates))
+    return Projection(balances, deliveries, len(demand.dates), getattr(demand, 'method', 'historical-average'))
+
+
+def compare_projections(baseline, selected):
+    """Compare like-for-like simulations with exactly the same corrected receipts."""
+    def summary(projection):
+        return {'flagged_stock_lines': sum(b.first_short is not None for b in projection.balances),
+                'missed_units': sum(b.missed for b in projection.balances),
+                'arriving_units': sum(b.arriving for b in projection.balances),
+                'served_units': sum(b.served for b in projection.balances)}
+    before, after = summary(baseline), summary(selected)
+    if before['arriving_units'] != after['arriving_units']:
+        raise ValueError('Forecast comparison must use the same receipt schedule')
+    lines = []
+    for a, b in zip(baseline.balances, selected.balances):
+        if (a.warehouse, a.product) != (b.warehouse, b.product) or [r.arriving for r in a.rows] != [r.arriving for r in b.rows]:
+            raise ValueError('Forecast comparison stock lines or receipts differ')
+        lines.append({'warehouse': a.warehouse, 'product': a.product, 'baseline_missed': a.missed,
+                      'forecast_missed': b.missed, 'baseline_first_short': a.first_short,
+                      'forecast_first_short': b.first_short, 'baseline_demand': [r.demand for r in a.rows],
+                      'forecast_demand': [r.demand for r in b.rows]})
+    return {'historical_average': before, 'selected_forecast': after, 'stock_lines': lines}
 

@@ -18,7 +18,7 @@ class Supplier:
 
     @property
     def lead_days(self):
-        return self.lead_weeks
+        return self.lead_weeks * 7
 
 
 @dataclass(frozen=True)
@@ -193,8 +193,8 @@ def read_orders(folder, warehouses, products, suppliers):
         dispatch = day(row["dispatch"], f"{code} dispatch")
         eta = day(row["eta"], f"{code} ETA") if row["eta"] else None
         status = row["status"]
-        if status not in {"planned", "in transit"}:
-            raise InputError(f"{code} status must be planned or in transit")
+        if status not in {"planned", "scheduled", "in transit"}:
+            raise InputError(f"{code} status must be planned, scheduled or in transit")
         if status == "in transit" and eta is None:
             raise InputError(f"{code} needs an ETA")
         if eta and eta < dispatch:

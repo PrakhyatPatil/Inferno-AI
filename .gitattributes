@@ -1,0 +1,2 @@
+# Keep organizer fixtures byte-identical on Windows and other platforms.
+data/* -text
