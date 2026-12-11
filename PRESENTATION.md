@@ -82,19 +82,25 @@ authorized ERP integration, multi-user auth. We neither need nor use an
 external AI API. Credit organizer upstream AiNexus-Club/Synapse_kit3; original
 ZIP had no Git history; actual work recorded in PrakhyatPatil/Inferno-AI.
 
-## 120-second live demo cue card
-- 0–15s: normal 6/6 -> cancel supplier; point at PU-216, 2/8 at noon.
-- 15–30s: apply INR 720, show 6/6 full rescue and 24 extra cables.
-- 30–50s: INR 400, explain INR 320 vs INR 400 protected PU-218 tradeoff.
-- 50–75s: choose Protect PU-218, review and approve; point at 12 + 4 units,
-  exact amounts and five simulated tasks. Show Warehouse transfer then
-  Purchasing backup and Vijay Nagar customer-call task (don't contact customer).
-- 75–100s: switch to warehouse outlook, show Rau P08 chart, 10 predicted
-  unfilled, model comparison and training cutoff; compare 46 vs 42 total.
-- 100–115s: show held-out metrics and explicit simulations, refresh/restart
-  persistence if time allows; otherwise refer to release check evidence.
-- 115–120s: "We turned a stockout alert into a reproducible, local, explainable
-  decision and a durable simulated action plan."
+## 120-second pickup demo cue card (either judge choice)
+
+Start with the isolated demo reset, Purchasing open, budget INR 1,200.
+
+| Time | Presenter action | Say / show |
+| --- | --- | --- |
+| 0-20s | Show normal Purchasing then Record supplier cancellation | Six covered becomes three; first shortage PU-216. |
+| 20-40s | Switch to Shop staff, Rau; inspect PU-216; return Purchasing | 26 Mar, 12:00 IST; 8 required, 2 available, short 6. |
+| 40-65s | Set budget INR 720, Apply, Review plan, Back | 6/6, 44/44; Q-17 Rau 4 x 20 + Q-17 Vijay 8 x 20 + Q-22 Rau 12 x 40 = INR 720. No approval yet. |
+| 65-90s | Set INR 400, Apply; compare cards | Cheapest INR 320, 34/44, PU-218 at risk; protect PU-218 INR 400, 36/44, PU-219 at risk. Both 5/6. Let the judge choose. |
+| 90-110s | Select chosen policy, Review, Approve | Cheapest: depot 4 Rau + 8 Vijay, backup 2 Rau, INR 320, seven tasks. Protected: depot 12 Rau + backup 4 Rau, INR 400, five tasks. |
+| 110-120s | Use recorded decision's Shop tasks button | It opens Rau PU-218 for cheapest or Vijay Nagar PU-219 for protected. Show simulated pending call; never contact a real customer. |
+
+After the timed pickup demo, show warehouse outlook and Local model evidence:
+training cutoff 22 Mar 2027, 23-29 Mar forecast, 756 holdout predictions,
+MAE 0.853 and WAPE 8.851%. Show S3's 42 predicted unfilled units (two lines)
+versus historical-average 46, the same 215 receipts, and Rau/P08 demand 80
+and shortage 10. Explain separate datasets and limits. Reset after each run.
+Save the recording locally if permitted by venue rules.
 
 ## Rehearsal questions and answers
 - Why not a big neural network? Only 90 days per series; a lightweight local
@@ -112,7 +118,9 @@ ZIP had no Git history; actual work recorded in PrakhyatPatil/Inferno-AI.
 
 ## Submission checklist
 - Confirm official form/portal/repository submission method and deadline with
-  team/organizer. Team lead confirmed both; exact details not recorded.
+  team/organizer. Team lead supplied MLH project submission instructions and a 5:00 PM cutoff;
+  confirm exact date/time zone in the portal. Only the registered team leader
+  should submit. See REHEARSAL.md.
 - Push verified commits to team repo, inspect remote GitHub main; record hash.
 - Run training/tests on presentation computer, generate report, start durable
   API on free loopback port, reset a disposable demo database.
