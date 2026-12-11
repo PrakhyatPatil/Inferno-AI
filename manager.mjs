@@ -231,7 +231,7 @@ export function managerView(context, ui) {
     const back = button("Back", "secondary");
     back.id = "back-plan";
     const saveNotice = el("p", "input-feedback");
-    saveNotice.setAttribute("role", "status");
+    // The shared desk feedback is the only live region for a server decision.
     const save = async type => {
       if (!applied() || state.revision !== choice.revision || chosen.id !== choice.id || state.busy) return;
       approve.disabled = reject.disabled = back.disabled = true;
@@ -239,7 +239,8 @@ export function managerView(context, ui) {
       const ok = await perform({ type, revision: choice.revision, planId: choice.id, policy }, "decision-history");
       if (!ok) {
         approve.disabled = reject.disabled = back.disabled = false;
-        saveNotice.textContent = context.feedback.textContent + " Retry this decision if still current.";
+        saveNotice.textContent = "Retry this decision if still current.";
+        if (review.contains(approve)) approve.focus();
       }
     };
     approve.addEventListener("click", () => save("approve"));

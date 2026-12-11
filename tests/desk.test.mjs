@@ -16,7 +16,10 @@ class Element {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   setAttribute() {}
-  focus() {}
+  focus() {
+    assert.notEqual(globalThis.document?.getElementById("workspace")?.inert, true, "focus cannot be restored inside an inert workspace");
+    if (globalThis.document) globalThis.document.activeElement = this;
+  }
   addEventListener(type, listener) { this.listeners.set(type, listener); }
   fire(type) {
     const listener = this.listeners.get(type);
@@ -72,6 +75,7 @@ test('desk event flow: purchasing → shop staff → warehouse → both shops �
     assert.match(view(), /0 \/ 6.*All scheduled pickups are covered/);
     await get('supplier-toggle').fire('click');
     assert.match(view(), /3 \/ 6.*First shortage.*Rau shop.*PU-216.*26 Mar.*12:00.*6 units short/);
+    assert.equal(document.activeElement?.id, "supplier-toggle");
     const apply = () => get('workspace').find(element => element.className === 'manager-inputs').fire('submit');
     const edit = (id, value) => {
       get(id).value = value;
@@ -88,6 +92,10 @@ test('desk event flow: purchasing → shop staff → warehouse → both shops �
     get('policy-protect').checked = true;
     get('policy-protect').fire('change');
     get('review-plan').fire('click');
+    assert.equal(document.activeElement?.id, "review-heading");
+    get("back-plan").fire("click");
+    assert.equal(document.activeElement?.id, "review-plan");
+    get("review-plan").fire("click");
     assert.match(view(), /Review selected plan.*₹400 new spend.*12 units.*4 units.*Unresolved: PU-219/);
     get('workspace').find(element => element.tag === 'button' && element.textContent === 'Extra budget for full recovery').fire('click');
     assert.match(view(), /Increase the budget by ₹320/);

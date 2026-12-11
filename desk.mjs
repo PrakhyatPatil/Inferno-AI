@@ -331,11 +331,15 @@ async function start() {
         if (!response.ok || !reply.ok) {
           if (reply.state && reply.state.revision !== state.revision) {
             accept(reply.state);
-            refresh(reply.error + " Latest state loaded.");
+            workspace.inert = false;
+            refresh(reply.error + " Latest state loaded.", "workspace");
           } else feedback.textContent = reply.error || "Save failed. Retry the action.";
           return false;
         }
         accept(reply.state);
+        // A focused descendant of an inert workspace cannot receive focus.
+        // Clear inert before replacing controls and restoring the intended focus.
+        workspace.inert = false;
         refresh(reply.message, focusId);
         return true;
       } catch (error) {
